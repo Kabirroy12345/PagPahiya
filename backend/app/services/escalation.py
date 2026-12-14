@@ -7,8 +7,22 @@ from app.models import Case, CaseEvent
 from app.services.assignment import maybe_shorten_deadline
 from app.services.priority import recalculate_case_priority
 
-ESCALATABLE_STATUSES = {"assigned", "in_progress", "reopened"}
-OPEN_STATUSES = {"reported", "assigned", "in_progress", "repair_submitted", "reopened"}
+ESCALATABLE_STATUSES = {
+    "assigned",
+    "in_progress",
+    "reopened",
+    "repaired_still_risky",
+    "not_enough_data",
+}
+OPEN_STATUSES = {
+    "reported",
+    "assigned",
+    "in_progress",
+    "repair_submitted",
+    "reopened",
+    "repaired_still_risky",
+    "not_enough_data",
+}
 
 
 def _ensure_utc(dt: datetime) -> datetime:

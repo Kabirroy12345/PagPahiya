@@ -121,6 +121,11 @@ def compute_priority(
 
 def recalculate_case_priority(db: Session, case: Case, now: Optional[datetime] = None) -> Case:
     supporters_count = db.query(Support).filter(Support.case_id == case.id).count()
+    near_miss_val = (
+        min(100.0, round(case.near_miss_rate * 10.0, 2))
+        if case.near_miss_rate is not None
+        else None
+    )
     score, band, breakdown = compute_priority(
         db,
         category=case.category,
@@ -128,7 +133,7 @@ def recalculate_case_priority(db: Session, case: Case, now: Optional[datetime] =
         lng=case.lng,
         supporters_count=supporters_count,
         created_at=case.created_at,
-        near_miss_value=None,
+        near_miss_value=near_miss_val,
         now=now,
     )
     case.priority_score = score

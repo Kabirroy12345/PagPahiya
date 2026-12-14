@@ -78,6 +78,13 @@ async def process_and_save_photo(upload: UploadFile) -> Tuple[str, str]:
             thumb.thumbnail((THUMB_DIMENSION, THUMB_DIMENSION), Image.Resampling.LANCZOS)
             thumb.save(thumb_dest, format=fmt, **save_kwargs)
 
+            try:
+                from app.services.blurring import auto_blur_photo_file
+
+                auto_blur_photo_file(full_dest, thumb_dest)
+            except Exception:
+                pass
+
             return rel_full, rel_thumb
     except AppError:
         raise

@@ -252,12 +252,23 @@ class RadiiSettingsSchema(BaseModel):
     confirmation_m: float = Field(..., gt=0, le=5000)
 
 
+class SafetyProofSettingsSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    min_crossings: int = Field(..., gt=0, le=1000)
+    min_reduction_pct: float = Field(..., gt=0, le=100)
+    pet_threshold_s: float = Field(..., gt=0, le=10.0)
+    frame_stride: int = Field(..., ge=1, le=30)
+    confidence: float = Field(..., gt=0.05, le=0.95)
+    raw_video_retention_days: int = Field(..., ge=1, le=365)
+
+
 class SettingsUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     weights: Optional[WeightsSettingsSchema] = None
     thresholds: Optional[ThresholdsSettingsSchema] = None
     deadline_days: Optional[DeadlineDaysSettingsSchema] = None
     radii: Optional[RadiiSettingsSchema] = None
+    safety_proof: Optional[SafetyProofSettingsSchema] = None
     category_seriousness: Optional[Dict[str, float]] = None
     place_exposure: Optional[Dict[str, float]] = None
 

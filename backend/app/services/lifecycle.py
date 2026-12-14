@@ -10,7 +10,6 @@ from app.services.assignment import deadline_days_for_band
 from app.services.geo import haversine_m
 from app.services.settings_service import get_system_settings
 
-# Extensible status list (Phase 2 adds repaired_still_risky, not_enough_data)
 VALID_STATUSES = {
     "reported",
     "assigned",
@@ -18,6 +17,8 @@ VALID_STATUSES = {
     "repair_submitted",
     "verified_closed",
     "reopened",
+    "repaired_still_risky",
+    "not_enough_data",
     "rejected",
 }
 
@@ -26,7 +27,9 @@ ALLOWED_TRANSITIONS = {
     "assigned": {"in_progress"},
     "in_progress": {"repair_submitted"},
     "reopened": {"in_progress"},
-    "repair_submitted": {"verified_closed", "reopened"},
+    "repaired_still_risky": {"in_progress"},
+    "not_enough_data": {"in_progress", "repair_submitted"},
+    "repair_submitted": {"verified_closed", "reopened", "repaired_still_risky", "not_enough_data"},
 }
 
 
@@ -151,6 +154,8 @@ def submit_repair(
     case.status = "repair_submitted"
     case.repair_submitted_at = now_utc
     case.repair_round = (case.repair_round or 0) + 1
+    case.citizen_confirmed_at = None
+    case.safety_proof_verdict = None
 
     photo = Photo(
         case_id=case.id,
@@ -339,19 +344,33 @@ def confirm_repair(
     )
 
     if (is_reporter and verdict == "fixed") or supporter_fixed_count >= 2:
-        case.status = "verified_closed"
-        case.closed_at = now_utc
-        db.add(
-            CaseEvent(
-                case_id=case.id,
-                actor="system:confirmation",
-                type="status_changed",
-                from_status="repair_submitted",
-                to_status="verified_closed",
-                note="Fix verified by citizen confirmation.",
-                is_public=True,
+        case.citizen_confirmed_at = now_utc
+        if case.requires_safety_proof and case.safety_proof_verdict != "passed":
+            db.add(
+                CaseEvent(
+                    case_id=case.id,
+                    actor="system:confirmation",
+                    type="citizen_confirmed",
+                    from_status=case.status,
+                    to_status=case.status,
+                    note="Citizen confirmed fix. Waiting for Proof of Safety to pass before closing.",
+                    is_public=True,
+                )
             )
-        )
+        else:
+            case.status = "verified_closed"
+            case.closed_at = now_utc
+            db.add(
+                CaseEvent(
+                    case_id=case.id,
+                    actor="system:confirmation",
+                    type="status_changed",
+                    from_status="repair_submitted",
+                    to_status="verified_closed",
+                    note="Fix verified by citizen confirmation.",
+                    is_public=True,
+                )
+            )
     elif (is_reporter and verdict == "not_fixed") or supporter_not_fixed_count >= 2:
         case.status = "reopened"
         case.reopen_count = (case.reopen_count or 0) + 1
