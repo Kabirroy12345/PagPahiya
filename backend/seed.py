@@ -181,6 +181,13 @@ def seed() -> None:
             ("PP-CASE-0020", "missing_crossing", "Pedestrian refuge needed at arterial link", 22.7223, 75.8519, "repair_submitted", "pwd", 6, 3, 2),
         ]
 
+        # Phase 2 demo examples for new statuses (clearly labelled not computed from video)
+        phase2_demo_cases = [
+            ("PP-CASE-0021", "missing_crossing", "Demo data (not computed from video): High-speed crossing still risky", 22.7199, 75.8580, "repaired_still_risky", "municipal", 3, 4, 2),
+            ("PP-CASE-0022", "unsafe_junction", "Demo data (not computed from video): Junction awaiting enough crossings", 22.7206, 75.8568, "not_enough_data", "municipal", 4, 3, 1),
+        ]
+        demo_cases.extend(phase2_demo_cases)
+
         for idx, (pub_id, cat, title, lat, lng, st, ag_type, due_offset, sup_count, age_days) in enumerate(demo_cases):
             if db.query(Case).filter(Case.public_id == pub_id).first():
                 continue
@@ -221,9 +228,15 @@ def seed() -> None:
                 escalation_level=esc_level,
                 repair_submitted_at=(now - timedelta(days=age_days)) if st in {"repair_submitted", "verified_closed"} else None,
                 closed_at=now if st == "verified_closed" else None,
-                reopen_count=1 if st == "reopened" else 0,
-                repair_round=1 if st in {"repair_submitted", "verified_closed", "reopened"} else 0,
+                reopen_count=1 if st in {"reopened", "repaired_still_risky"} else 0,
+                repair_round=1 if st in {"repair_submitted", "verified_closed", "reopened", "repaired_still_risky", "not_enough_data"} else 0,
                 reject_reason="Demo rejected spam entry" if st == "rejected" else None,
+                requires_safety_proof=st in {"repaired_still_risky", "not_enough_data"},
+                safety_proof_verdict=(
+                    "still_risky" if st == "repaired_still_risky"
+                    else "not_enough_data" if st == "not_enough_data"
+                    else None
+                ),
                 is_demo=True,
                 created_at=created_dt,
             )

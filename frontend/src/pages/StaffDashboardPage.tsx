@@ -138,6 +138,8 @@ export function StaffDashboardPage() {
               <option value="in_progress">In Progress</option>
               <option value="reopened">Reopened</option>
               <option value="repair_submitted">Repair Submitted</option>
+              <option value="repaired_still_risky">Repaired (Still Risky)</option>
+              <option value="not_enough_data">Not Enough Data</option>
               <option value="verified_closed">Verified Closed</option>
             </select>
             <select
