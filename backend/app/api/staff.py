@@ -84,7 +84,15 @@ def staff_dashboard(
 
     cases = query.order_by(desc(Case.priority_score), desc(Case.created_at)).all()
     now = datetime.now(timezone.utc)
-    open_statuses = {"reported", "assigned", "in_progress", "repair_submitted", "reopened"}
+    open_statuses = {
+        "reported",
+        "assigned",
+        "in_progress",
+        "repair_submitted",
+        "reopened",
+        "repaired_still_risky",
+        "not_enough_data",
+    }
 
     open_count = 0
     overdue_count = 0

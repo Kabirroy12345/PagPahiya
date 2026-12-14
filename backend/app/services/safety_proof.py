@@ -5,7 +5,7 @@ from typing import Any, Dict, Optional
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
-from app.models import Case, CaseEvent, NearMissEvent, SafetyVideo, User
+from app.models import Case, CaseEvent, NearMissEvent, ProcessingJob, SafetyVideo, User
 from app.services.assignment import deadline_days_for_band, maybe_shorten_deadline
 from app.services.priority import recalculate_case_priority
 from app.services.safety_geometry import evaluate_before_after
@@ -40,7 +40,12 @@ def _video_review_summary(db: Session, video: SafetyVideo) -> Dict[str, Any]:
         if video.walker_crossings > 0
         else None
     )
-    latest_job = video.jobs[-1] if video.jobs else None
+    latest_job = (
+        db.query(ProcessingJob)
+        .filter(ProcessingJob.video_id == video.id)
+        .order_by(ProcessingJob.created_at.desc())
+        .first()
+    )
     return {
         "video_id": video.id,
         "kind": video.kind,
@@ -138,7 +143,7 @@ def apply_safety_review_outcome(
     reviewed_videos = (
         db.query(SafetyVideo)
         .filter(SafetyVideo.case_id == case.id)
-        .order_by(SafetyVideo.created_at.desc())
+        .order_by(SafetyVideo.recorded_at.desc(), SafetyVideo.created_at.desc())
         .all()
     )
     for v in reviewed_videos:

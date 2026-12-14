@@ -14,6 +14,7 @@ from app.api.deps import (
     limiter,
 )
 from app.api.serializers import (
+    build_public_safety_summary,
     serialize_case_detail,
     serialize_case_summary,
     serialize_event,
@@ -51,6 +52,7 @@ from app.services.photos import (
     resolve_upload_file,
 )
 from app.services.priority import compute_priority, recalculate_case_priority
+from app.services.safety_proof import default_requires_safety_proof
 from app.services.settings_service import get_system_settings
 
 router = APIRouter(tags=["public"])
@@ -72,6 +74,8 @@ STATUS_LABELS = {
     "assigned": "Assigned",
     "in_progress": "In Progress",
     "repair_submitted": "Repair Submitted",
+    "repaired_still_risky": "Repaired (Still Risky)",
+    "not_enough_data": "Not Enough Data",
     "verified_closed": "Verified Closed",
     "reopened": "Reopened",
     "rejected": "Rejected",
@@ -332,6 +336,7 @@ async def create_report(
             priority_score=score,
             priority_band=band,
             score_breakdown=breakdown,
+            requires_safety_proof=default_requires_safety_proof(category, band),
             is_demo=False,
         )
         db.add(case)
@@ -477,6 +482,11 @@ def track_by_code(
         repair_submitted_at=case.repair_submitted_at,
         awaiting_confirmation=is_awaiting_confirmation(case),
         reopen_count=case.reopen_count,
+        requires_safety_proof=case.requires_safety_proof,
+        safety_proof_verdict=case.safety_proof_verdict,
+        closed_without_proof_reason=case.closed_without_proof_reason,
+        citizen_confirmed_at=case.citizen_confirmed_at,
+        safety_summary=build_public_safety_summary(db, case),
         before_photos=before_photos,
         after_photos=after_photos,
         events=public_events,
@@ -521,7 +531,15 @@ def confirm_case_repair(
 def public_stats(db: Session = Depends(get_db)) -> PublicStatsOut:
     all_cases = db.query(Case).all()
     now = datetime.now(timezone.utc)
-    open_statuses = {"reported", "assigned", "in_progress", "repair_submitted", "reopened"}
+    open_statuses = {
+        "reported",
+        "assigned",
+        "in_progress",
+        "repair_submitted",
+        "reopened",
+        "repaired_still_risky",
+        "not_enough_data",
+    }
 
     by_band = {"high": 0, "medium": 0, "low": 0}
     by_status: dict[str, int] = {}

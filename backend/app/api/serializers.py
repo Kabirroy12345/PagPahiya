@@ -7,9 +7,11 @@ from app.schemas import (
     CaseEventOut,
     CaseSummaryOut,
     PhotoOut,
+    PublicSafetySummaryOut,
     StaffCaseDetailOut,
 )
 from app.services.lifecycle import is_awaiting_confirmation
+from app.services.safety_proof import compute_case_safety_comparison
 
 
 def serialize_photo(photo: Photo) -> PhotoOut:
@@ -57,7 +59,30 @@ def serialize_case_summary(db: Session, case: Case) -> CaseSummaryOut:
         supporters_count=supporters_count,
         awaiting_confirmation=is_awaiting_confirmation(case),
         is_demo=case.is_demo,
+        requires_safety_proof=case.requires_safety_proof,
+        safety_proof_verdict=case.safety_proof_verdict,
         created_at=case.created_at,
+    )
+
+
+def build_public_safety_summary(db: Session, case: Case) -> Optional[PublicSafetySummaryOut]:
+    if not case.requires_safety_proof and not case.safety_videos and not case.safety_proof_verdict:
+        return None
+    comp = compute_case_safety_comparison(db, case)
+    before = comp.get("before") or {}
+    after = comp.get("after") or {}
+    return PublicSafetySummaryOut(
+        requires_safety_proof=case.requires_safety_proof,
+        verdict=case.safety_proof_verdict or comp.get("verdict"),
+        citizen_confirmed=case.citizen_confirmed_at is not None,
+        closed_without_proof_reason=case.closed_without_proof_reason,
+        before_crossings=before.get("walker_crossings"),
+        before_near_misses=before.get("confirmed_near_misses"),
+        before_rate_per_100=comp.get("before_rate_per_100"),
+        after_crossings=after.get("walker_crossings"),
+        after_near_misses=after.get("confirmed_near_misses"),
+        after_rate_per_100=comp.get("after_rate_per_100"),
+        reduction_pct=comp.get("reduction_pct"),
     )
 
 
@@ -91,6 +116,10 @@ def serialize_case_detail(
         reopen_count=case.reopen_count,
         repair_round=case.repair_round,
         reject_reason=case.reject_reason,
+        near_miss_rate=case.near_miss_rate,
+        closed_without_proof_reason=case.closed_without_proof_reason,
+        citizen_confirmed_at=case.citizen_confirmed_at,
+        safety_summary=build_public_safety_summary(db, case),
         approved_photos=approved_photos,
         events=public_events,
         has_supported=has_supported,

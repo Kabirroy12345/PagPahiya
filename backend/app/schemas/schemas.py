@@ -60,6 +60,8 @@ class CaseSummaryOut(BaseModel):
     supporters_count: int
     awaiting_confirmation: bool
     is_demo: bool
+    requires_safety_proof: bool = False
+    safety_proof_verdict: Optional[str] = None
     created_at: datetime
 
 
@@ -68,6 +70,21 @@ class CaseListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class PublicSafetySummaryOut(BaseModel):
+    requires_safety_proof: bool
+    verdict: Optional[str] = None
+    citizen_confirmed: bool = False
+    closed_without_proof_reason: Optional[str] = None
+    before_crossings: Optional[int] = None
+    before_near_misses: Optional[int] = None
+    before_rate_per_100: Optional[float] = None
+    after_crossings: Optional[int] = None
+    after_near_misses: Optional[int] = None
+    after_rate_per_100: Optional[float] = None
+    reduction_pct: Optional[float] = None
+    disclaimer: str = "This is a screening check based on video trajectories, not statistical proof."
 
 
 class CaseDetailOut(CaseSummaryOut):
@@ -79,6 +96,10 @@ class CaseDetailOut(CaseSummaryOut):
     reopen_count: int
     repair_round: int
     reject_reason: Optional[str] = None
+    near_miss_rate: Optional[float] = None
+    closed_without_proof_reason: Optional[str] = None
+    citizen_confirmed_at: Optional[datetime] = None
+    safety_summary: Optional[PublicSafetySummaryOut] = None
     approved_photos: List[PhotoOut]
     events: List[CaseEventOut]
     has_supported: bool = False
@@ -127,6 +148,11 @@ class TrackResponse(BaseModel):
     repair_submitted_at: Optional[datetime] = None
     awaiting_confirmation: bool
     reopen_count: int
+    requires_safety_proof: bool = False
+    safety_proof_verdict: Optional[str] = None
+    closed_without_proof_reason: Optional[str] = None
+    citizen_confirmed_at: Optional[datetime] = None
+    safety_summary: Optional[PublicSafetySummaryOut] = None
     before_photos: List[PhotoOut]
     after_photos: List[PhotoOut]
     events: List[CaseEventOut]
@@ -271,4 +297,88 @@ class SettingsUpdateRequest(BaseModel):
     safety_proof: Optional[SafetyProofSettingsSchema] = None
     category_seriousness: Optional[Dict[str, float]] = None
     place_exposure: Optional[Dict[str, float]] = None
+
+
+class BlurBoxSchema(BaseModel):
+    x: float = Field(..., ge=0.0, le=1.0)
+    y: float = Field(..., ge=0.0, le=1.0)
+    w: float = Field(..., gt=0.0, le=1.0)
+    h: float = Field(..., gt=0.0, le=1.0)
+
+
+class ApprovePhotoRequest(BaseModel):
+    manual_blur_boxes: List[BlurBoxSchema] = Field(default_factory=list)
+
+
+class ProcessingJobOut(BaseModel):
+    id: str
+    video_id: str
+    status: str
+    progress: int
+    error_message: Optional[str] = None
+    created_at: datetime
+    started_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
+
+
+class NearMissEventOut(BaseModel):
+    id: str
+    video_id: str
+    event_time_s: float
+    pet_s: float
+    walker_track_id: Optional[int] = None
+    rider_track_id: Optional[int] = None
+    clip_url: Optional[str] = None
+    review_status: str
+    is_manual: bool
+    reviewed_by: Optional[str] = None
+    review_note: str
+
+
+class SafetyVideoOut(BaseModel):
+    id: str
+    case_id: str
+    kind: str
+    repair_round: int
+    recorded_at: datetime
+    duration_s: float
+    width: int
+    height: int
+    frame_url: str
+    zone_polygon: Optional[List[List[float]]] = None
+    walker_crossings: int
+    uploaded_by: str
+    latest_job: Optional[ProcessingJobOut] = None
+    events: List[NearMissEventOut] = Field(default_factory=list)
+
+
+class SafetyProofPanelOut(BaseModel):
+    case_public_id: str
+    requires_safety_proof: bool
+    comparison: Dict[str, Any]
+    videos: List[SafetyVideoOut]
+
+
+class ZonePolygonRequest(BaseModel):
+    zone_polygon: List[List[float]] = Field(..., min_length=3, max_length=20)
+
+
+class EventReviewRequest(BaseModel):
+    review_status: str = Field(..., pattern="^(confirmed|false_detection)$")
+    review_note: str = ""
+
+
+class ManualEventRequest(BaseModel):
+    event_time_s: float = Field(..., ge=0.0, le=600.0)
+    pet_s: float = Field(..., ge=0.0, le=10.0)
+    review_note: str = ""
+
+
+class ToggleSafetyProofRequest(BaseModel):
+    requires_safety_proof: bool
+    reason: str = Field(..., min_length=5, max_length=500)
+
+
+class CloseWithoutProofRequest(BaseModel):
+    reason: str = Field(..., min_length=5, max_length=500)
 
