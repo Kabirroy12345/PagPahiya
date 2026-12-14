@@ -1,0 +1,211 @@
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, Field
+
+
+class CategoryMeta(BaseModel):
+    key: str
+    label: str
+    seriousness: int
+
+
+class StatusMeta(BaseModel):
+    key: str
+    label: str
+
+
+class MetaResponse(BaseModel):
+    categories: List[CategoryMeta]
+    statuses: List[StatusMeta]
+    map_center: Dict[str, float]
+    map_zoom: int
+
+
+class PhotoOut(BaseModel):
+    id: str
+    kind: str
+    approved: bool
+    url: str
+    thumb_url: str
+    uploaded_by: Optional[str] = None
+    created_at: datetime
+
+
+class CaseEventOut(BaseModel):
+    id: str
+    actor: str
+    type: str
+    from_status: Optional[str] = None
+    to_status: Optional[str] = None
+    note: str
+    is_public: bool
+    created_at: datetime
+
+
+class CaseSummaryOut(BaseModel):
+    id: str
+    public_id: str
+    category: str
+    title: str
+    lat: float
+    lng: float
+    address_note: str
+    status: str
+    priority_score: float
+    priority_band: str
+    agency_id: Optional[str] = None
+    agency_name: Optional[str] = None
+    due_at: Optional[datetime] = None
+    escalation_level: int
+    supporters_count: int
+    awaiting_confirmation: bool
+    is_demo: bool
+    created_at: datetime
+
+
+class CaseListResponse(BaseModel):
+    items: List[CaseSummaryOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class CaseDetailOut(CaseSummaryOut):
+    description: str
+    score_breakdown: Dict[str, Any]
+    assigned_at: Optional[datetime] = None
+    repair_submitted_at: Optional[datetime] = None
+    closed_at: Optional[datetime] = None
+    reopen_count: int
+    repair_round: int
+    reject_reason: Optional[str] = None
+    approved_photos: List[PhotoOut]
+    events: List[CaseEventOut]
+    has_supported: bool = False
+
+
+class NearbyCaseOut(BaseModel):
+    public_id: str
+    category: str
+    title: str
+    status: str
+    priority_band: str
+    distance_m: float
+    supporters_count: int
+
+
+class ReportCreateOut(BaseModel):
+    public_id: str
+    tracking_code: str
+    status: str
+    priority_band: str
+    priority_score: float
+    joined_existing: bool
+    message: str
+
+
+class SupportOut(BaseModel):
+    public_id: str
+    supporters_count: int
+    priority_score: float
+    priority_band: str
+    already_supported: bool
+
+
+class TrackResponse(BaseModel):
+    public_id: str
+    category: str
+    title: str
+    description: str
+    address_note: str
+    status: str
+    priority_score: float
+    priority_band: str
+    agency_name: Optional[str] = None
+    due_at: Optional[datetime] = None
+    escalation_level: int
+    repair_submitted_at: Optional[datetime] = None
+    awaiting_confirmation: bool
+    reopen_count: int
+    before_photos: List[PhotoOut]
+    after_photos: List[PhotoOut]
+    events: List[CaseEventOut]
+
+
+class ConfirmRequest(BaseModel):
+    verdict: str = Field(..., pattern="^(fixed|not_fixed)$")
+    comment: str = ""
+    tracking_code: Optional[str] = None
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+
+
+class PublicStatsOut(BaseModel):
+    total_cases: int
+    open_cases: int
+    verified_closed: int
+    overdue_cases: int
+    awaiting_confirmation: int
+    by_band: Dict[str, int]
+    by_status: Dict[str, int]
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class UserOut(BaseModel):
+    id: str
+    name: str
+    email: str
+    role: str
+    agency_id: Optional[str] = None
+    agency_name: Optional[str] = None
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut
+
+
+class StaffCaseDetailOut(CaseDetailOut):
+    all_photos: List[PhotoOut]
+    reports_count: int
+
+
+class StaffDashboardOut(BaseModel):
+    open_count: int
+    overdue_count: int
+    awaiting_confirmation_count: int
+    verified_closed_count: int
+    cases: List[CaseSummaryOut]
+
+
+class AgencyOut(BaseModel):
+    id: str
+    name: str
+    type: str
+
+
+class AssignRequest(BaseModel):
+    agency_id: str
+    save_segment_name: Optional[str] = None
+    save_segment_radius_m: Optional[float] = Field(default=None, ge=50, le=5000)
+
+
+class RejectRequest(BaseModel):
+    reason: str = Field(..., min_length=3)
+
+
+class AdminPhotoOut(PhotoOut):
+    case_id: str
+    case_public_id: str
+    case_title: str
+
+
+class EscalationRunOut(BaseModel):
+    checked: int
+    escalated_to_1: int
+    escalated_to_2: int

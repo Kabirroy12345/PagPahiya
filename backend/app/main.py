@@ -1,0 +1,70 @@
+from contextlib import asynccontextmanager
+
+from apscheduler.schedulers.background import BackgroundScheduler
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from slowapi.middleware import SlowAPIMiddleware
+
+from app.api import admin, public, staff
+from app.api.deps import limiter
+from app.core.config import settings
+from app.core.database import SessionLocal
+from app.core.errors import register_error_handlers
+from app.services.escalation import recalculate_all_open_priorities, run_escalation
+
+
+def _hourly_escalation_job() -> None:
+    db = SessionLocal()
+    try:
+        run_escalation(db, actor="system:scheduler")
+    finally:
+        db.close()
+
+
+def _daily_priority_job() -> None:
+    db = SessionLocal()
+    try:
+        recalculate_all_open_priorities(db)
+    finally:
+        db.close()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    scheduler = BackgroundScheduler()
+    scheduler.add_job(_hourly_escalation_job, "interval", hours=1, id="hourly_escalation")
+    scheduler.add_job(_daily_priority_job, "interval", days=1, id="daily_priority")
+    scheduler.start()
+    try:
+        yield
+    finally:
+        scheduler.shutdown(wait=False)
+
+
+app = FastAPI(
+    title="PagPahiya Road Safety API",
+    version="1.0.0",
+    description="Public road safety platform for two-wheeler riders and pedestrians.",
+    lifespan=lifespan,
+)
+
+app.state.limiter = limiter
+app.add_middleware(SlowAPIMiddleware)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origin_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+register_error_handlers(app)
+
+app.include_router(public.router, prefix="/api")
+app.include_router(staff.router, prefix="/api")
+app.include_router(admin.router, prefix="/api")
+
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok", "service": "pagpahiya-api"}
