@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ThumbsUp } from "lucide-react";
+import { CheckCircle2, Crosshair, ThumbsUp, XCircle } from "lucide-react";
 import { api, ApiError } from "../api/client";
 import {
   AwaitingBadge,
@@ -10,6 +10,7 @@ import {
   PriorityBadge,
   StatusBadge,
 } from "../components/Badges";
+import { SafetyProofSummary } from "../components/SafetyProofSummary";
 import { ErrorState, LoadingState } from "../components/States";
 import { CATEGORY_LABEL, formatIST, getDueLabel, STATUS_LABEL } from "../lib/format";
 
@@ -25,6 +26,11 @@ export function CaseDetailPage() {
   const { publicId = "" } = useParams();
   const queryClient = useQueryClient();
   const [supportFeedback, setSupportFeedback] = useState<string | null>(null);
+  const [supLat, setSupLat] = useState<string>("");
+  const [supLng, setSupLng] = useState<string>("");
+  const [supComment, setSupComment] = useState<string>("");
+  const [supConfMsg, setSupConfMsg] = useState<string | null>(null);
+  const [supConfErr, setSupConfErr] = useState<string | null>(null);
 
   const { data: c, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["case", publicId],
@@ -46,6 +52,47 @@ export function CaseDetailPage() {
       setSupportFeedback(err instanceof ApiError ? err.message : "Could not record support.");
     },
   });
+
+  const supporterConfirmMutation = useMutation({
+    mutationFn: (verdict: "fixed" | "not_fixed") => {
+      const latNum = Number(supLat);
+      const lngNum = Number(supLng);
+      if (!supLat || !supLng || Number.isNaN(latNum) || Number.isNaN(lngNum)) {
+        throw new Error("Location (latitude and longitude within 100 m) is required to confirm.");
+      }
+      return api.confirmRepair(publicId, {
+        verdict,
+        comment: supComment,
+        lat: latNum,
+        lng: lngNum,
+      });
+    },
+    onSuccess: () => {
+      setSupConfErr(null);
+      setSupComment("");
+      setSupConfMsg("Confirmation recorded. Thank you for checking the spot.");
+      queryClient.invalidateQueries({ queryKey: ["case", publicId] });
+    },
+    onError: (err) => {
+      setSupConfMsg(null);
+      setSupConfErr(err instanceof ApiError ? err.message : err instanceof Error ? err.message : "Confirmation failed.");
+    },
+  });
+
+  const fillSupporterGps = () => {
+    if (!navigator.geolocation) {
+      setSupConfErr("GPS is not supported in this browser. Enter coordinates manually.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setSupLat(pos.coords.latitude.toFixed(6));
+        setSupLng(pos.coords.longitude.toFixed(6));
+        setSupConfErr(null);
+      },
+      () => setSupConfErr("Could not read GPS. Please allow location access or enter coordinates.")
+    );
+  };
 
   if (isLoading) {
     return (
@@ -166,6 +213,83 @@ export function CaseDetailPage() {
           </div>
         </div>
       </section>
+
+      {/* Supporter confirmation on ground (within 100 m) */}
+      {c.status === "repair_submitted" && c.has_supported && (
+        <section className="bg-white border-2 border-[#1D4ED8] rounded p-5 sm:p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-[#0B2A5B]">
+                Supporter On-Site Confirmation
+              </h2>
+              <p className="text-xs text-[#64748B]">
+                Because you supported this case, you can confirm if the fix worked when within 100 m (2 supporters needed).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={fillSupporterGps}
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded border border-[#E2E8F0] bg-slate-50 text-sm font-medium text-[#0B2A5B]"
+            >
+              <Crosshair className="w-4 h-4 text-[#1D4ED8]" />
+              <span>Use my GPS</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <input
+              type="number"
+              step="0.000001"
+              placeholder="Latitude"
+              value={supLat}
+              onChange={(e) => setSupLat(e.target.value)}
+              className="min-h-[44px] px-3 rounded border border-[#E2E8F0]"
+            />
+            <input
+              type="number"
+              step="0.000001"
+              placeholder="Longitude"
+              value={supLng}
+              onChange={(e) => setSupLng(e.target.value)}
+              className="min-h-[44px] px-3 rounded border border-[#E2E8F0]"
+            />
+          </div>
+          <textarea
+            rows={2}
+            placeholder="Optional comment..."
+            value={supComment}
+            onChange={(e) => setSupComment(e.target.value)}
+            className="w-full p-2.5 rounded border border-[#E2E8F0] text-sm"
+          />
+          {supConfErr && (
+            <p role="alert" className="text-xs font-medium text-[#B91C1C]">
+              {supConfErr}
+            </p>
+          )}
+          {supConfMsg && <p className="text-xs font-medium text-emerald-700">{supConfMsg}</p>}
+          <div className="flex flex-col sm:flex-row gap-3">
+            <button
+              type="button"
+              disabled={supporterConfirmMutation.isPending}
+              onClick={() => supporterConfirmMutation.mutate("fixed")}
+              className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-emerald-700 text-white text-sm font-semibold"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Fixed</span>
+            </button>
+            <button
+              type="button"
+              disabled={supporterConfirmMutation.isPending}
+              onClick={() => supporterConfirmMutation.mutate("not_fixed")}
+              className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-[#B91C1C] text-white text-sm font-semibold"
+            >
+              <XCircle className="w-4 h-4" />
+              <span>Still not fixed</span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      <SafetyProofSummary summary={c.safety_summary} />
 
       {/* Score breakdown */}
       <section className="bg-white border border-[#E2E8F0] rounded p-5 sm:p-6 space-y-3">

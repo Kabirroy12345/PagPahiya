@@ -10,6 +10,8 @@ import {
   PriorityBadge,
   StatusBadge,
 } from "../components/Badges";
+import { SafetyProofPanel } from "../components/SafetyProofPanel";
+import { SecureImage } from "../components/SecureMedia";
 import { ErrorState, LoadingState } from "../components/States";
 import { getStaffToken } from "../lib/device";
 import { CATEGORY_LABEL, formatIST, getDueLabel } from "../lib/format";
@@ -94,7 +96,12 @@ export function StaffCasePage() {
 
   const isAgencyOfficer =
     me?.role === "officer" && me.agency_id && me.agency_id === c.agency_id;
-  const canStart = isAgencyOfficer && (c.status === "assigned" || c.status === "reopened");
+  const canStart =
+    isAgencyOfficer &&
+    (c.status === "assigned" ||
+      c.status === "reopened" ||
+      c.status === "repaired_still_risky" ||
+      c.status === "not_enough_data");
   const canSubmitRepair = isAgencyOfficer && c.status === "in_progress";
   const due = getDueLabel(c.due_at, c.status);
 
@@ -206,7 +213,7 @@ export function StaffCasePage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {c.all_photos.map((p) => (
               <figure key={p.id} className="border border-[#E2E8F0] rounded overflow-hidden">
-                <img src={p.url} alt={p.kind} className="w-full h-44 object-cover" />
+                <SecureImage src={p.url} alt={p.kind} className="w-full h-44 object-cover" />
                 <figcaption className="p-2.5 text-xs flex items-center justify-between bg-[#F8FAFC]">
                   <span className="font-medium capitalize">{p.kind}</span>
                   <span className={p.approved ? "text-emerald-700" : "text-amber-700 font-semibold"}>
@@ -218,6 +225,9 @@ export function StaffCasePage() {
           </div>
         )}
       </section>
+
+      {/* Proof of Safety */}
+      {me && <SafetyProofPanel caseId={c.public_id} userRole={me.role} />}
 
       {/* Audit history */}
       <section className="bg-white border border-[#E2E8F0] rounded p-5 space-y-3">

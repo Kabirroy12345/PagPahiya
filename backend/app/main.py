@@ -5,12 +5,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.middleware import SlowAPIMiddleware
 
-from app.api import admin, public, staff
+from app.api import admin, public, safety, staff
 from app.api.deps import limiter
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.errors import register_error_handlers
 from app.services.escalation import recalculate_all_open_priorities, run_escalation
+from app.services.safety_worker import cleanup_old_raw_videos, video_worker
 
 
 def _hourly_escalation_job() -> None:
@@ -29,15 +30,26 @@ def _daily_priority_job() -> None:
         db.close()
 
 
+def _daily_cleanup_job() -> None:
+    db = SessionLocal()
+    try:
+        cleanup_old_raw_videos(db)
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     scheduler = BackgroundScheduler()
     scheduler.add_job(_hourly_escalation_job, "interval", hours=1, id="hourly_escalation")
     scheduler.add_job(_daily_priority_job, "interval", days=1, id="daily_priority")
+    scheduler.add_job(_daily_cleanup_job, "interval", days=1, id="daily_raw_video_cleanup")
     scheduler.start()
+    video_worker.start()
     try:
         yield
     finally:
+        video_worker.stop()
         scheduler.shutdown(wait=False)
 
 
@@ -63,6 +75,7 @@ register_error_handlers(app)
 app.include_router(public.router, prefix="/api")
 app.include_router(staff.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
+app.include_router(safety.router, prefix="/api")
 
 
 @app.get("/health")

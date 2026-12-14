@@ -4,8 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Play, Save, XCircle } from "lucide-react";
 import { api, ApiError } from "../api/client";
 import { PriorityBadge } from "../components/Badges";
+import { SecureImage } from "../components/SecureMedia";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { getStaffToken } from "../lib/device";
+import type { BlurBox } from "../types";
 
 export function AdminPage() {
   const token = getStaffToken();
@@ -18,6 +20,8 @@ export function AdminPage() {
   const [escalationMsg, setEscalationMsg] = useState<string | null>(null);
   const [settingsMsg, setSettingsMsg] = useState<string | null>(null);
   const [adminError, setAdminError] = useState<string | null>(null);
+  const [blurBoxes, setBlurBoxes] = useState<Record<string, BlurBox[]>>({});
+  const [dragStart, setDragStart] = useState<Record<string, { x: number; y: number } | null>>({});
 
   const { data: me, isLoading: meLoading } = useQuery({
     queryKey: ["auth-me"],
@@ -90,8 +94,13 @@ export function AdminPage() {
   });
 
   const approvePhotoMutation = useMutation({
-    mutationFn: (photoId: string) => api.approvePhoto(photoId),
-    onSuccess: () => {
+    mutationFn: (photoId: string) => api.approvePhoto(photoId, blurBoxes[photoId] || []),
+    onSuccess: (_data, photoId) => {
+      setBlurBoxes((b) => {
+        const next = { ...b };
+        delete next[photoId];
+        return next;
+      });
       queryClient.invalidateQueries({ queryKey: ["admin-pending-photos"] });
     },
   });
@@ -294,24 +303,85 @@ export function AdminPage() {
           />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {pendingPhotos.map((p) => (
-              <div key={p.id} className="border border-[#E2E8F0] rounded overflow-hidden bg-[#F8FAFC]">
-                <img src={p.url} alt={p.case_title} className="w-full h-44 object-cover" />
-                <div className="p-3 space-y-2">
-                  <div className="text-xs font-bold text-[#0B2A5B]">{p.case_public_id}</div>
-                  <div className="text-xs text-[#64748B] truncate">{p.case_title}</div>
-                  <button
-                    type="button"
-                    disabled={approvePhotoMutation.isPending}
-                    onClick={() => approvePhotoMutation.mutate(p.id)}
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800"
+            {pendingPhotos.map((p) => {
+              const boxes = blurBoxes[p.id] || [];
+              const relPos = (e: React.MouseEvent<HTMLDivElement>) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                return {
+                  x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
+                  y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)),
+                };
+              };
+              return (
+                <div key={p.id} className="border border-[#E2E8F0] rounded overflow-hidden bg-[#F8FAFC]">
+                  <div
+                    className="relative cursor-crosshair select-none"
+                    title="Drag to draw an extra privacy blur box"
+                    onMouseDown={(e) => {
+                      const pt = relPos(e);
+                      setDragStart((d) => ({ ...d, [p.id]: pt }));
+                    }}
+                    onMouseUp={(e) => {
+                      const start = dragStart[p.id];
+                      if (!start) return;
+                      const end = relPos(e);
+                      const bx = Math.min(start.x, end.x);
+                      const by = Math.min(start.y, end.y);
+                      const bw = Math.abs(end.x - start.x);
+                      const bh = Math.abs(end.y - start.y);
+                      setDragStart((d) => ({ ...d, [p.id]: null }));
+                      if (bw > 0.02 && bh > 0.02) {
+                        setBlurBoxes((b) => ({
+                          ...b,
+                          [p.id]: [...(b[p.id] || []), { x: bx, y: by, w: bw, h: bh }],
+                        }));
+                      }
+                    }}
                   >
-                    <Check className="w-4 h-4" />
-                    <span>Approve Photo</span>
-                  </button>
+                    <SecureImage src={p.url} alt={p.case_title} className="w-full h-44 object-cover" />
+                    {boxes.map((b, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          left: `${b.x * 100}%`,
+                          top: `${b.y * 100}%`,
+                          width: `${b.w * 100}%`,
+                          height: `${b.h * 100}%`,
+                        }}
+                        className="absolute bg-slate-900/60 border border-white pointer-events-none"
+                      />
+                    ))}
+                  </div>
+                  <div className="p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#0B2A5B]">{p.case_public_id}</span>
+                      {boxes.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setBlurBoxes((b) => ({ ...b, [p.id]: [] }))}
+                          className="text-xs text-[#1D4ED8] hover:underline"
+                        >
+                          Clear {boxes.length} blur box(es)
+                        </button>
+                      )}
+                    </div>
+                    <div className="text-xs text-[#64748B] truncate">{p.case_title}</div>
+                    <p className="text-[11px] text-[#64748B]">
+                      Drag on photo to add extra blur boxes before approving.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={approvePhotoMutation.isPending}
+                      onClick={() => approvePhotoMutation.mutate(p.id)}
+                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>Approve Photo</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
