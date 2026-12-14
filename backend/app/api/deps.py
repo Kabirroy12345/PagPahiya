@@ -6,6 +6,7 @@ import jwt
 from slowapi import Limiter
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import decode_access_token, hash_device_id
@@ -15,18 +16,24 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    peer_ip = request.client.host if request.client else "unknown"
+    if peer_ip in settings.trusted_proxy_ip_list:
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return peer_ip
 
 
-def rate_limit_key(request: Request) -> str:
-    device_id = request.headers.get("X-Device-Id", "no-device")
-    return f"{_client_ip(request)}:{device_id}"
+def ip_rate_limit_key(request: Request) -> str:
+    return f"ip:{_client_ip(request)}"
 
 
-limiter = Limiter(key_func=rate_limit_key)
+def device_rate_limit_key(request: Request) -> str:
+    device_id = (request.headers.get("X-Device-Id") or "").strip() or _client_ip(request)
+    return f"dev:{device_id}"
+
+
+limiter = Limiter(key_func=ip_rate_limit_key)
 
 
 def get_device_hash(

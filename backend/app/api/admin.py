@@ -16,6 +16,7 @@ from app.schemas import (
     EscalationRunOut,
     PhotoOut,
     RejectRequest,
+    SettingsUpdateRequest,
     StaffCaseDetailOut,
 )
 from app.services.assignment import admin_assign_case
@@ -141,11 +142,11 @@ def get_settings(
 
 @router.put("/settings")
 def put_settings(
-    patch: Dict[str, Any] = Body(...),
+    patch: SettingsUpdateRequest,
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
-    return update_system_settings(db, patch)
+    return update_system_settings(db, patch.model_dump(exclude_none=True))
 
 
 @router.post("/escalation/run", response_model=EscalationRunOut)

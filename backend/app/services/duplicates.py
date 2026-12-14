@@ -4,6 +4,7 @@ from typing import List, Tuple
 from sqlalchemy.orm import Session
 
 from app.models import Case, CaseEvent, Report, Support
+from app.services.assignment import maybe_shorten_deadline
 from app.services.geo import find_nearby_open_cases
 from app.services.priority import recalculate_case_priority
 from app.services.settings_service import get_system_settings
@@ -52,7 +53,10 @@ def join_existing_case(
         support_added = True
 
     db.flush()
+    prev_band = case.priority_band
     recalculate_case_priority(db, case)
+    if case.priority_band != prev_band:
+        maybe_shorten_deadline(db, case, case.priority_band)
 
     db.add(
         CaseEvent(

@@ -4,6 +4,7 @@ from typing import Dict, Optional
 from sqlalchemy.orm import Session
 
 from app.models import Case, CaseEvent
+from app.services.assignment import maybe_shorten_deadline
 from app.services.priority import recalculate_case_priority
 
 ESCALATABLE_STATUSES = {"assigned", "in_progress", "reopened"}
@@ -77,6 +78,9 @@ def recalculate_all_open_priorities(
 ) -> int:
     open_cases = db.query(Case).filter(Case.status.in_(OPEN_STATUSES)).all()
     for case in open_cases:
+        prev_band = case.priority_band
         recalculate_case_priority(db, case, now=now)
+        if case.priority_band != prev_band:
+            maybe_shorten_deadline(db, case, case.priority_band, now=now)
     db.commit()
     return len(open_cases)

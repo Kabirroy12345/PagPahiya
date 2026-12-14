@@ -220,7 +220,31 @@ def confirm_repair(
                 "Tracking code does not match this case.",
                 status_code=403,
             )
-        is_reporter = True
+        first_report = (
+            db.query(Report)
+            .filter(Report.case_id == case.id)
+            .order_by(Report.created_at.asc(), Report.id.asc())
+            .first()
+        )
+        if first_report and report.id == first_report.id:
+            is_reporter = True
+        else:
+            # Joiners count as supporters and still require location within 100 m
+            if lat is None or lng is None:
+                raise AppError(
+                    "FORBIDDEN",
+                    "Only the original reporter can confirm without location. Joined reporters count as supporters and must be within 100 m.",
+                    status_code=403,
+                )
+            cfg = get_system_settings(db)
+            max_dist = float(cfg["radii"]["confirmation_m"])
+            dist = haversine_m(lat, lng, case.lat, case.lng)
+            if dist > max_dist:
+                raise AppError(
+                    "FORBIDDEN",
+                    f"You must be within {int(max_dist)} m of the danger spot to confirm (currently {int(dist)} m away).",
+                    status_code=403,
+                )
     else:
         support = (
             db.query(Support)
@@ -331,6 +355,7 @@ def confirm_repair(
     elif (is_reporter and verdict == "not_fixed") or supporter_not_fixed_count >= 2:
         case.status = "reopened"
         case.reopen_count = (case.reopen_count or 0) + 1
+        case.escalation_level = 0
         band_days = deadline_days_for_band(db, case.priority_band)
         half_days = math.ceil(band_days / 2)
         case.due_at = now_utc + timedelta(days=half_days)
@@ -341,7 +366,7 @@ def confirm_repair(
                 type="status_changed",
                 from_status="repair_submitted",
                 to_status="reopened",
-                note=f"Case reopened (round {case.reopen_count}). New deadline in {half_days} days.",
+                note=f"Case reopened (round {case.reopen_count}). Escalation level reset to 0. New deadline in {half_days} days.",
                 is_public=True,
             )
         )

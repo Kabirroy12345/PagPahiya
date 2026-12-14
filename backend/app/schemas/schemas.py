@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class CategoryMeta(BaseModel):
@@ -209,3 +209,55 @@ class EscalationRunOut(BaseModel):
     checked: int
     escalated_to_1: int
     escalated_to_2: int
+
+
+class WeightsSettingsSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    near_miss_or_crash: float = Field(..., ge=0.0, le=1.0)
+    seriousness: float = Field(..., ge=0.0, le=1.0)
+    exposure: float = Field(..., ge=0.0, le=1.0)
+    repeat_and_age: float = Field(..., ge=0.0, le=1.0)
+
+    @model_validator(mode="after")
+    def _sum_is_one(self) -> "WeightsSettingsSchema":
+        total = self.near_miss_or_crash + self.seriousness + self.exposure + self.repeat_and_age
+        if abs(total - 1.0) > 1e-4:
+            raise ValueError("Weights must sum to 1.0.")
+        return self
+
+
+class ThresholdsSettingsSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    high: float = Field(..., gt=0, le=100)
+    medium: float = Field(..., ge=0, lt=100)
+
+    @model_validator(mode="after")
+    def _medium_below_high(self) -> "ThresholdsSettingsSchema":
+        if self.medium >= self.high:
+            raise ValueError("Medium threshold must be strictly below High threshold.")
+        return self
+
+
+class DeadlineDaysSettingsSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    high: int = Field(..., gt=0, le=365)
+    medium: int = Field(..., gt=0, le=365)
+    low: int = Field(..., gt=0, le=365)
+
+
+class RadiiSettingsSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    duplicate_m: float = Field(..., gt=0, le=5000)
+    exposure_m: float = Field(..., gt=0, le=5000)
+    confirmation_m: float = Field(..., gt=0, le=5000)
+
+
+class SettingsUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    weights: Optional[WeightsSettingsSchema] = None
+    thresholds: Optional[ThresholdsSettingsSchema] = None
+    deadline_days: Optional[DeadlineDaysSettingsSchema] = None
+    radii: Optional[RadiiSettingsSchema] = None
+    category_seriousness: Optional[Dict[str, float]] = None
+    place_exposure: Optional[Dict[str, float]] = None
+
