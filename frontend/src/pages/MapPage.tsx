@@ -19,6 +19,10 @@ export function MapPage() {
   const [band, setBand] = useState("");
 
   const { data: meta } = useQuery({ queryKey: ["meta"], queryFn: api.getMeta });
+  const { data: roadworks } = useQuery({
+    queryKey: ["roadworks"],
+    queryFn: () => api.getRoadworks(true),
+  });
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["cases", { status, category, band }],
     queryFn: () =>
@@ -42,7 +46,18 @@ export function MapPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <button
+            type="button"
+            onClick={() => setCategory(category === "poor_lighting" ? "" : "poor_lighting")}
+            className={`min-h-[44px] px-3 rounded border text-sm font-semibold ${
+              category === "poor_lighting"
+                ? "bg-[#0B2A5B] text-white border-[#0B2A5B]"
+                : "bg-white text-[#0B2A5B] border-[#E2E8F0]"
+            }`}
+          >
+            Dark Spots
+          </button>
           <select
             aria-label="Filter by status"
             value={status}
@@ -97,6 +112,7 @@ export function MapPage() {
           <div className="lg:col-span-7">
             <CaseClusterMap
               cases={cases}
+              roadworks={roadworks || []}
               center={
                 meta ? [meta.map_center.lat, meta.map_center.lng] : [22.7196, 75.8577]
               }

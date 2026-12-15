@@ -5,20 +5,25 @@ import type {
   BlurBox,
   CaseDetail,
   CaseSummary,
+  CommitteeReportData,
   MetaResponse,
   NearbyCase,
   PhotoOut,
   ProcessingJob,
   PublicStats,
   ReportCreateOut,
+  Roadwork,
   SafetyProofPanelData,
   SafetyVideo,
+  SchoolZone,
+  ScorecardData,
   StaffCaseDetail,
   StaffDashboard,
   SupportOut,
   TokenResponse,
   TrackResponse,
   UserOut,
+  WalkCheckResult,
 } from "../types";
 
 export class ApiError extends Error {
@@ -222,4 +227,45 @@ export const api = {
       body: JSON.stringify({ reason }),
       auth: true,
     }),
+  markVideoReviewed: (videoId: string) =>
+    request<SafetyProofPanelData>(`/staff/videos/${encodeURIComponent(videoId)}/mark-reviewed`, {
+      method: "POST",
+      auth: true,
+    }),
+
+  // Phase 3 features
+  getSchools: () => request<SchoolZone[]>("/schools"),
+  checkWalkRoute: (route: number[][]) =>
+    request<WalkCheckResult>("/walk/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ route }),
+    }),
+  getScorecard: (includeDemo = true) =>
+    request<ScorecardData>(`/scorecard?include_demo=${includeDemo}`),
+  getRoadworks: (activeOnly = true) =>
+    request<Roadwork[]>(`/roadworks?active_only=${activeOnly}`),
+  createRoadwork: (payload: {
+    title: string;
+    description: string;
+    lat: number;
+    lng: number;
+    start_date: string;
+    end_date: string;
+    diversion_note: string;
+    agency_id?: string;
+  }) =>
+    request<Roadwork>("/staff/roadworks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      auth: true,
+    }),
+  deactivateRoadwork: (id: string) =>
+    request<{ id: string; active: boolean }>(`/staff/roadworks/${encodeURIComponent(id)}/deactivate`, {
+      method: "PATCH",
+      auth: true,
+    }),
+  getCommitteeReport: () =>
+    request<CommitteeReportData>("/staff/committee-report", { auth: true }),
 };

@@ -46,18 +46,33 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-1" aria-label="Main navigation">
+          <nav className="hidden lg:flex items-center gap-0.5" aria-label="Main navigation">
             <NavLink to="/" end className={navLinkClass}>
               Home
             </NavLink>
             <NavLink to="/report" className={navLinkClass}>
-              Report a Danger
+              Report
             </NavLink>
             <NavLink to="/map" className={navLinkClass}>
-              Live Map
+              Map
+            </NavLink>
+            <NavLink to="/ride" className={navLinkClass}>
+              Ride
+            </NavLink>
+            <NavLink to="/schools" className={navLinkClass}>
+              Schools
+            </NavLink>
+            <NavLink to="/walk" className={navLinkClass}>
+              Walk
+            </NavLink>
+            <NavLink to="/scorecard" className={navLinkClass}>
+              Scorecard
             </NavLink>
             <NavLink to="/track" className={navLinkClass}>
-              Track Code
+              Track
+            </NavLink>
+            <NavLink to="/about" className={navLinkClass}>
+              About
             </NavLink>
             {me ? (
               <>
@@ -79,7 +94,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               </>
             ) : (
               <NavLink to="/staff/login" className={navLinkClass}>
-                Staff Login
+                Staff
               </NavLink>
             )}
           </nav>
@@ -89,7 +104,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((o) => !o)}
-            className="md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded border border-[#E2E8F0] bg-white text-[#1E293B]"
+            className="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded border border-[#E2E8F0] bg-white text-[#1E293B]"
           >
             {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -97,7 +112,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
         {menuOpen && (
           <nav
-            className="md:hidden border-t border-[#E2E8F0] bg-white px-4 py-3 flex flex-col gap-1"
+            className="lg:hidden border-t border-[#E2E8F0] bg-white px-4 py-3 flex flex-col gap-1"
             aria-label="Mobile navigation"
           >
             <NavLink to="/" end onClick={() => setMenuOpen(false)} className={navLinkClass}>
@@ -109,8 +124,23 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <NavLink to="/map" onClick={() => setMenuOpen(false)} className={navLinkClass}>
               Live Map
             </NavLink>
+            <NavLink to="/ride" onClick={() => setMenuOpen(false)} className={navLinkClass}>
+              Ride Mode
+            </NavLink>
+            <NavLink to="/schools" onClick={() => setMenuOpen(false)} className={navLinkClass}>
+              School Zones
+            </NavLink>
+            <NavLink to="/walk" onClick={() => setMenuOpen(false)} className={navLinkClass}>
+              Walk Check
+            </NavLink>
+            <NavLink to="/scorecard" onClick={() => setMenuOpen(false)} className={navLinkClass}>
+              Scorecard
+            </NavLink>
             <NavLink to="/track" onClick={() => setMenuOpen(false)} className={navLinkClass}>
               Track Code
+            </NavLink>
+            <NavLink to="/about" onClick={() => setMenuOpen(false)} className={navLinkClass}>
+              About
             </NavLink>
             {me ? (
               <>

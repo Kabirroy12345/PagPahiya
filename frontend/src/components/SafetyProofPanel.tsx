@@ -15,7 +15,10 @@ export function SafetyProofPanel({
 }) {
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<"before" | "after">("before");
-  const [recordedAt, setRecordedAt] = useState(() => new Date().toISOString().slice(0, 16));
+  const [recordedAt, setRecordedAt] = useState(() => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  });
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -107,6 +110,14 @@ export function SafetyProofPanel({
     onSuccess: () => {
       setCloseReason("");
       setAdminMsg("Case closed without safety proof.");
+      queryClient.invalidateQueries({ queryKey: ["safety-proof", caseId] });
+      queryClient.invalidateQueries({ queryKey: ["staff-case", caseId] });
+    },
+  });
+
+  const markReviewedMutation = useMutation({
+    mutationFn: (videoId: string) => api.markVideoReviewed(videoId),
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["safety-proof", caseId] });
       queryClient.invalidateQueries({ queryKey: ["staff-case", caseId] });
     },
@@ -237,11 +248,27 @@ export function SafetyProofPanel({
                 <div className="text-sm font-bold text-[#0B2A5B] capitalize">
                   {v.kind} Video (Round {v.repair_round}) · {v.duration_s}s
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   {v.latest_job && (
                     <span className="text-xs px-2 py-0.5 rounded bg-slate-100 border border-[#E2E8F0]">
                       Job: {v.latest_job.status} ({v.latest_job.progress}%)
                     </span>
+                  )}
+                  {v.reviewed_at ? (
+                    <span className="text-xs px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-medium">
+                      Reviewed by {v.reviewed_by}
+                    </span>
+                  ) : (
+                    v.latest_job?.status === "done" && (
+                      <button
+                        type="button"
+                        disabled={markReviewedMutation.isPending}
+                        onClick={() => markReviewedMutation.mutate(v.id)}
+                        className="min-h-[36px] px-3 py-1 rounded bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800"
+                      >
+                        I reviewed the whole video
+                      </button>
+                    )
                   )}
                   <button
                     type="button"

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -28,18 +28,21 @@ const reportSchema = z.object({
 type ReportFormValues = z.infer<typeof reportSchema>;
 
 export function ReportPage() {
+  const [searchParams] = useSearchParams();
   const { data: meta, isLoading: metaLoading, isError: metaError, refetch: refetchMeta } = useQuery({
     queryKey: ["meta"],
     queryFn: api.getMeta,
   });
 
   const [step, setStep] = useState<number>(1);
-  const [category, setCategory] = useState<string>("");
+  const [category, setCategory] = useState<string>(searchParams.get("category") || "");
   const [files, setFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
-  const [lat, setLat] = useState<number>(22.7196);
-  const [lng, setLng] = useState<number>(75.8577);
+  const [lat, setLat] = useState<number>(() => Number(searchParams.get("lat")) || 22.7196);
+  const [lng, setLng] = useState<number>(() => Number(searchParams.get("lng")) || 75.8577);
   const [gpsStatus, setGpsStatus] = useState<string>("");
+  const [isStationary, setIsStationary] = useState<boolean>(false);
+  const [speedNote, setSpeedNote] = useState<string>("Checking device motion...");
   const [nearby, setNearby] = useState<NearbyCase[]>([]);
   const [nearbyLoading, setNearbyLoading] = useState(false);
   const [joinCaseId, setJoinCaseId] = useState<string | null>(null);
@@ -55,8 +58,58 @@ export function ReportPage() {
     formState: { errors },
   } = useForm<ReportFormValues>({
     resolver: zodResolver(reportSchema),
-    defaultValues: { title: "", description: "", address_note: "" },
+    defaultValues: {
+      title: searchParams.get("title") || "",
+      description: "",
+      address_note: "",
+    },
   });
+
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      setIsStationary(true);
+      setSpeedNote("GPS speed unavailable; confirm you are parked before using quick report.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const spd = pos.coords.speed;
+        if (spd === null || spd <= 1.5) {
+          setIsStationary(true);
+          setSpeedNote("Device appears stationary. One-tap delivery rider quick report unlocked.");
+        } else {
+          setIsStationary(false);
+          setSpeedNote(`Moving (${spd.toFixed(1)} m/s). Stop safely before reporting.`);
+        }
+      },
+      () => {
+        setIsStationary(true);
+        setSpeedNote("Location permission not granted; using pinned coordinates.");
+      },
+      { enableHighAccuracy: true, timeout: 4000 }
+    );
+  }, []);
+
+  const submitQuickReport = async (catKey: string, catLabel: string) => {
+    setSubmitError(null);
+    setSubmitting(true);
+    try {
+      const fd = new FormData();
+      fd.append("category", catKey);
+      fd.append("title", `Quick report: ${catLabel}`);
+      fd.append("description", `Delivery rider quick report for ${catLabel} while stationary.`);
+      fd.append("lat", String(lat));
+      fd.append("lng", String(lng));
+      fd.append("address_note", "Quick GPS report");
+      const res = await api.submitReport(fd);
+      setResult(res);
+      setStep(7);
+    } catch (err) {
+      setSubmitError(err instanceof ApiError ? err.message : "Quick report failed.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   if (metaLoading) {
     return (
@@ -175,7 +228,32 @@ export function ReportPage() {
 
       {/* Step 1: Category */}
       {step === 1 && (
-        <section className="bg-white border border-[#E2E8F0] rounded p-5 space-y-4">
+        <div className="space-y-4">
+          <section className="bg-white border border-[#E2E8F0] rounded p-4 space-y-2">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <h2 className="text-sm font-bold text-[#0B2A5B]">Delivery Rider One-Tap Quick Report</h2>
+              <span className="text-xs text-[#64748B]">{speedNote}</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { k: "pothole", l: "Pothole" },
+                { k: "obstruction_into_traffic", l: "Missing Barrier / Obstruction" },
+                { k: "poor_lighting", l: "Dark Spot" },
+              ].map((q) => (
+                <button
+                  key={q.k}
+                  type="button"
+                  disabled={!isStationary || submitting}
+                  onClick={() => submitQuickReport(q.k, q.l)}
+                  className="min-h-[44px] px-3.5 py-2 rounded border border-[#1D4ED8] text-xs font-semibold text-[#1D4ED8] hover:bg-blue-50 disabled:opacity-40"
+                >
+                  Quick: {q.l}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="bg-white border border-[#E2E8F0] rounded p-5 space-y-4">
           <h2 className="text-base font-semibold text-[#0B2A5B]">1. What kind of danger is it?</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {meta.categories.map((cat) => {
@@ -208,6 +286,7 @@ export function ReportPage() {
             </button>
           </div>
         </section>
+        </div>
       )}
 
       {/* Step 2: Photo */}

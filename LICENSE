@@ -1,0 +1,12 @@
+                    GNU AFFERO GENERAL PUBLIC LICENSE
+                       Version 3, 19 November 2007
+
+ Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
+ Everyone is permitted to copy and distribute verbatim copies
+ of this license document, but changing it is not allowed.
+
+This project (PagPahiya by Safety-Wizards) is licensed under the GNU Affero
+General Public License v3.0 (AGPL-3.0), because it uses Ultralytics YOLO
+(AGPL-3.0) for video-based near-miss detection and vehicle plate blurring.
+
+Full licence text: https://www.gnu.org/licenses/agpl-3.0.txt

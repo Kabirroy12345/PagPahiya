@@ -366,6 +366,11 @@ export function AdminPage() {
                       )}
                     </div>
                     <div className="text-xs text-[#64748B] truncate">{p.case_title}</div>
+                    {p.blur_warning && (
+                      <div className="p-2 rounded bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                        {p.blur_warning}
+                      </div>
+                    )}
                     <p className="text-[11px] text-[#64748B]">
                       Drag on photo to add extra blur boxes before approving.
                     </p>

@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 import L from "leaflet";
 import "leaflet.markercluster";
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { BAND_STYLE, CATEGORY_LABEL, STATUS_LABEL } from "../lib/format";
-import type { CaseSummary } from "../types";
+import type { CaseSummary, Roadwork } from "../types";
 
 const DEFAULT_CENTER: [number, number] = [22.7196, 75.8577];
 
@@ -67,14 +67,23 @@ function ClusterLayer({
   return null;
 }
 
+const roadworkIcon = L.divIcon({
+  className: "pp-marker-icon",
+  iconSize: [28, 28],
+  iconAnchor: [14, 14],
+  html: `<div style="width:28px;height:28px;border-radius:6px;background:#D97706;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.35);">RW</div>`,
+});
+
 export function CaseClusterMap({
   cases,
+  roadworks = [],
   center = DEFAULT_CENTER,
   zoom = 14,
   heightClass = "h-[480px]",
   onSelectCase,
 }: {
   cases: CaseSummary[];
+  roadworks?: Roadwork[];
   center?: [number, number];
   zoom?: number;
   heightClass?: string;
@@ -88,6 +97,62 @@ export function CaseClusterMap({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         <ClusterLayer cases={cases} onSelectCase={onSelectCase} />
+        {roadworks.map((rw) => (
+          <Marker key={rw.id} position={[rw.lat, rw.lng]} icon={roadworkIcon}>
+            <Popup>
+              <div className="text-xs space-y-1">
+                <div className="font-bold text-amber-800">Roadwork: {rw.title}</div>
+                {rw.diversion_note && <div>Diversion: {rw.diversion_note}</div>}
+              </div>
+            </Popup>
+          </Marker>
+        ))}
+      </MapContainer>
+    </div>
+  );
+}
+
+function RouteClickEvents({ onAddPoint }: { onAddPoint: (lat: number, lng: number) => void }) {
+  useMapEvents({
+    click(e) {
+      onAddPoint(Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6)));
+    },
+  });
+  return null;
+}
+
+export function RouteCheckMap({
+  route,
+  onAddPoint,
+  hazards = [],
+  center = DEFAULT_CENTER,
+}: {
+  route: Array<[number, number]>;
+  onAddPoint: (lat: number, lng: number) => void;
+  hazards?: CaseSummary[];
+  center?: [number, number];
+}) {
+  return (
+    <div className="w-full h-[380px] rounded border border-[#E2E8F0] overflow-hidden bg-slate-100">
+      <MapContainer center={center} zoom={15} className="w-full h-full z-10">
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+        <RouteClickEvents onAddPoint={onAddPoint} />
+        {route.length >= 2 && (
+          <Polyline positions={route} pathOptions={{ color: "#1D4ED8", weight: 4 }} />
+        )}
+        {route.map((pt, idx) => (
+          <Marker key={idx} position={pt} icon={pinIcon} />
+        ))}
+        {hazards.map((h) => (
+          <Marker key={h.id} position={[h.lat, h.lng]} icon={createPriorityIcon(h.priority_band)}>
+            <Popup>
+              <div className="text-xs font-semibold">{h.public_id}: {h.title}</div>
+            </Popup>
+          </Marker>
+        ))}
       </MapContainer>
     </div>
   );

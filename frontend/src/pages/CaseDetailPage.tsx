@@ -215,7 +215,7 @@ export function CaseDetailPage() {
       </section>
 
       {/* Supporter confirmation on ground (within 100 m) */}
-      {c.status === "repair_submitted" && c.has_supported && (
+      {(c.status === "repair_submitted" || c.status === "not_enough_data") && c.has_supported && (
         <section className="bg-white border-2 border-[#1D4ED8] rounded p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>

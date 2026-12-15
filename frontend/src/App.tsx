@@ -10,6 +10,12 @@ import { StaffLoginPage } from "./pages/StaffLoginPage";
 import { StaffDashboardPage } from "./pages/StaffDashboardPage";
 import { StaffCasePage } from "./pages/StaffCasePage";
 import { AdminPage } from "./pages/AdminPage";
+import { RidePage } from "./pages/RidePage";
+import { SchoolsPage } from "./pages/SchoolsPage";
+import { WalkPage } from "./pages/WalkPage";
+import { ScorecardPage } from "./pages/ScorecardPage";
+import { CommitteeReportPage } from "./pages/CommitteeReportPage";
+import { AboutPage } from "./pages/AboutPage";
 import { AccessDeniedPage, NotFoundPage } from "./pages/ErrorPages";
 
 const queryClient = new QueryClient({
@@ -32,8 +38,14 @@ export function App() {
             <Route path="/map" element={<MapPage />} />
             <Route path="/cases/:publicId" element={<CaseDetailPage />} />
             <Route path="/track" element={<TrackPage />} />
+            <Route path="/ride" element={<RidePage />} />
+            <Route path="/schools" element={<SchoolsPage />} />
+            <Route path="/walk" element={<WalkPage />} />
+            <Route path="/scorecard" element={<ScorecardPage />} />
+            <Route path="/about" element={<AboutPage />} />
             <Route path="/staff/login" element={<StaffLoginPage />} />
             <Route path="/staff" element={<StaffDashboardPage />} />
+            <Route path="/staff/committee" element={<CommitteeReportPage />} />
             <Route path="/staff/cases/:id" element={<StaffCasePage />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/access-denied" element={<AccessDeniedPage />} />

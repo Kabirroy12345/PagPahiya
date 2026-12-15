@@ -117,7 +117,7 @@ export function TrackPage() {
 
           <SafetyProofSummary summary={data.safety_summary} />
 
-          {data.status === "repair_submitted" && (
+          {(data.status === "repair_submitted" || data.status === "not_enough_data") && (
             <section className="bg-white border-2 border-[#1D4ED8] rounded p-5 space-y-4">
               <h3 className="text-base font-bold text-[#0B2A5B]">
                 Repair Submitted — Please Confirm on the Ground

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpDown } from "lucide-react";
 import { api, ApiError } from "../api/client";
 import { CaseClusterMap } from "../components/CaseMap";
@@ -20,6 +20,14 @@ export function StaffDashboardPage() {
   const [bandFilter, setBandFilter] = useState("");
   const [sortBy, setSortBy] = useState<"priority" | "due">("priority");
   const [sortAsc, setSortAsc] = useState(false);
+  const queryClient = useQueryClient();
+
+  const [rwTitle, setRwTitle] = useState("");
+  const [rwLat, setRwLat] = useState("22.7196");
+  const [rwLng, setRwLng] = useState("75.8577");
+  const [rwStart, setRwStart] = useState(() => new Date().toISOString().slice(0, 16));
+  const [rwEnd, setRwEnd] = useState(() => new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 16));
+  const [rwDiversion, setRwDiversion] = useState("");
 
   const { data: me, isLoading: meLoading } = useQuery({
     queryKey: ["auth-me"],
@@ -32,6 +40,36 @@ export function StaffDashboardPage() {
     queryKey: ["staff-dashboard"],
     queryFn: api.getStaffDashboard,
     enabled: Boolean(me),
+  });
+
+  const { data: roadworks } = useQuery({
+    queryKey: ["roadworks"],
+    queryFn: () => api.getRoadworks(true),
+    enabled: Boolean(me),
+  });
+
+  const createRwMutation = useMutation({
+    mutationFn: () =>
+      api.createRoadwork({
+        title: rwTitle,
+        description: rwTitle,
+        lat: Number(rwLat),
+        lng: Number(rwLng),
+        start_date: new Date(rwStart).toISOString(),
+        end_date: new Date(rwEnd).toISOString(),
+        diversion_note: rwDiversion,
+        agency_id: me?.agency_id || undefined,
+      }),
+    onSuccess: () => {
+      setRwTitle("");
+      setRwDiversion("");
+      queryClient.invalidateQueries({ queryKey: ["roadworks"] });
+    },
+  });
+
+  const deactivateRwMutation = useMutation({
+    mutationFn: (id: string) => api.deactivateRoadwork(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["roadworks"] }),
   });
 
   const filteredAndSorted = useMemo(() => {
@@ -90,14 +128,22 @@ export function StaffDashboardPage() {
           </h1>
           <p className="text-sm text-[#64748B]">Signed in as {me.name} ({me.role})</p>
         </div>
-        {me.role === "admin" && (
+        <div className="flex flex-wrap gap-2">
           <Link
-            to="/admin"
-            className="min-h-[44px] inline-flex items-center px-4 py-2 rounded bg-[#0B2A5B] text-white text-sm font-semibold"
+            to="/staff/committee"
+            className="min-h-[44px] inline-flex items-center px-4 py-2 rounded border border-[#E2E8F0] bg-white text-[#0B2A5B] text-sm font-semibold"
           >
-            Open Admin Console
+            Monthly Committee Report
           </Link>
-        )}
+          {me.role === "admin" && (
+            <Link
+              to="/admin"
+              className="min-h-[44px] inline-flex items-center px-4 py-2 rounded bg-[#0B2A5B] text-white text-sm font-semibold"
+            >
+              Open Admin Console
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Summary cards */}
@@ -233,6 +279,89 @@ export function StaffDashboardPage() {
           </div>
         )}
       </div>
+
+      {/* Roadworks Watch */}
+      <section className="bg-white border border-[#E2E8F0] rounded p-5 space-y-4">
+        <h2 className="text-base font-bold text-[#0B2A5B]">Roadworks Watch</h2>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            createRwMutation.mutate();
+          }}
+          className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm"
+        >
+          <input
+            type="text"
+            required
+            placeholder="Roadwork title (e.g. Culvert repair)"
+            value={rwTitle}
+            onChange={(e) => setRwTitle(e.target.value)}
+            className="min-h-[44px] px-3 rounded border border-[#E2E8F0]"
+          />
+          <input
+            type="number"
+            step="0.000001"
+            value={rwLat}
+            onChange={(e) => setRwLat(e.target.value)}
+            placeholder="Latitude"
+            className="min-h-[44px] px-3 rounded border border-[#E2E8F0]"
+          />
+          <input
+            type="number"
+            step="0.000001"
+            value={rwLng}
+            onChange={(e) => setRwLng(e.target.value)}
+            placeholder="Longitude"
+            className="min-h-[44px] px-3 rounded border border-[#E2E8F0]"
+          />
+          <input
+            type="datetime-local"
+            value={rwStart}
+            onChange={(e) => setRwStart(e.target.value)}
+            className="min-h-[44px] px-3 rounded border border-[#E2E8F0]"
+          />
+          <input
+            type="datetime-local"
+            value={rwEnd}
+            onChange={(e) => setRwEnd(e.target.value)}
+            className="min-h-[44px] px-3 rounded border border-[#E2E8F0]"
+          />
+          <input
+            type="text"
+            placeholder="Diversion note"
+            value={rwDiversion}
+            onChange={(e) => setRwDiversion(e.target.value)}
+            className="min-h-[44px] px-3 rounded border border-[#E2E8F0]"
+          />
+          <button
+            type="submit"
+            disabled={createRwMutation.isPending}
+            className="min-h-[44px] px-4 py-2 rounded bg-[#1D4ED8] text-white font-semibold sm:col-span-3"
+          >
+            {createRwMutation.isPending ? "Saving..." : "Add Active Roadwork"}
+          </button>
+        </form>
+
+        {roadworks && roadworks.length > 0 && (
+          <div className="space-y-2">
+            {roadworks.map((rw) => (
+              <div key={rw.id} className="p-3 rounded border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-2 text-xs">
+                <div>
+                  <strong className="text-[#0B2A5B]">{rw.title}</strong> ({rw.lat.toFixed(4)}, {rw.lng.toFixed(4)})
+                  {rw.diversion_note && <span className="text-[#64748B] ml-2">— {rw.diversion_note}</span>}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => deactivateRwMutation.mutate(rw.id)}
+                  className="px-3 py-1.5 rounded border border-[#E2E8F0] bg-white font-medium text-[#B91C1C]"
+                >
+                  End
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

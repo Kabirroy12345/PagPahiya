@@ -36,6 +36,8 @@ export interface PhotoOut {
   url: string;
   thumb_url: string;
   uploaded_by?: string | null;
+  auto_blurred?: boolean;
+  blur_warning?: string | null;
   created_at: string;
 }
 
@@ -276,6 +278,8 @@ export interface SafetyVideo {
   zone_polygon?: number[][] | null;
   walker_crossings: number;
   uploaded_by: string;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
   latest_job?: ProcessingJob | null;
   events: NearMissEvent[];
 }
@@ -312,4 +316,73 @@ export interface SafetyProofPanelData {
     citizen_confirmed: boolean;
   };
   videos: SafetyVideo[];
+}
+
+export interface SchoolZone {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  open_count: number;
+  overdue_count: number;
+  fixed_count: number;
+  cases: Array<CaseSummary & { distance_m: number }>;
+}
+
+export interface Roadwork {
+  id: string;
+  title: string;
+  description: string;
+  lat: number;
+  lng: number;
+  start_date: string;
+  end_date: string;
+  diversion_note: string;
+  agency_id: string;
+  agency_name?: string | null;
+  active: boolean;
+  created_by: string;
+}
+
+export interface WalkCheckResult {
+  hazards: Array<CaseSummary & { distance_m: number }>;
+  roadworks: Array<{
+    id: string;
+    title: string;
+    diversion_note: string;
+    lat: number;
+    lng: number;
+    distance_m: number;
+  }>;
+  disclaimer: string;
+}
+
+export interface ScorecardMetrics {
+  total: number;
+  open: number;
+  overdue: number;
+  median_days_to_fix?: number | null;
+  verified_closed: number;
+  reopened: number;
+  closed_without_proof: number;
+  demo_count: number;
+}
+
+export interface ScorecardData {
+  include_demo: boolean;
+  ward: ScorecardMetrics;
+  agencies: Array<
+    ScorecardMetrics & {
+      agency_id: string;
+      agency_name: string;
+      agency_type: string;
+    }
+  >;
+}
+
+export interface CommitteeReportData {
+  generated_at: string;
+  scope: string;
+  overdue_cases: CaseSummary[];
+  high_priority_pedestrian_cases: CaseSummary[];
 }
