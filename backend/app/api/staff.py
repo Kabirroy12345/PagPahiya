@@ -1,11 +1,11 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from sqlalchemy import desc, or_
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_staff
+from app.api.deps import ip_rate_limit_key, limiter, require_staff
 from app.api.serializers import serialize_case_summary, serialize_staff_case_detail
 from app.core.database import get_db
 from app.core.errors import AppError
@@ -56,7 +56,8 @@ def _user_out(user: User) -> UserOut:
 
 
 @router.post("/auth/login", response_model=TokenResponse)
-def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
+@limiter.limit("10/minute", key_func=ip_rate_limit_key)
+def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
     user = db.query(User).filter(User.email == body.email.strip().lower()).first()
     if not user or not user.active or not verify_password(body.password, user.password_hash):
         raise AppError("UNAUTHORIZED", "Invalid email or password.", status_code=401)
@@ -83,7 +84,15 @@ def staff_dashboard(
 
     cases = query.order_by(desc(Case.priority_score), desc(Case.created_at)).all()
     now = datetime.now(timezone.utc)
-    open_statuses = {"reported", "assigned", "in_progress", "repair_submitted", "reopened"}
+    open_statuses = {
+        "reported",
+        "assigned",
+        "in_progress",
+        "repair_submitted",
+        "reopened",
+        "repaired_still_risky",
+        "not_enough_data",
+    }
 
     open_count = 0
     overdue_count = 0
@@ -176,7 +185,7 @@ async def submit_case_repair(
     db: Session = Depends(get_db),
 ) -> StaffCaseDetailOut:
     case = _find_case_for_staff(db, case_id, user)
-    rel_full, rel_thumb = await process_and_save_photo(photo)
+    rel_full, rel_thumb, auto_blurred, blur_warn = await process_and_save_photo(photo)
     updated = submit_repair(
         db,
         case=case,
@@ -184,5 +193,7 @@ async def submit_case_repair(
         note=note,
         file_path=rel_full,
         thumb_path=rel_thumb,
+        auto_blurred=auto_blurred,
+        blur_warning=blur_warn,
     )
     return serialize_staff_case_detail(db, updated)

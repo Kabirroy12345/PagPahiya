@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Search, XCircle } from "lucide-react";
 import { api, ApiError } from "../api/client";
 import { AwaitingBadge, PriorityBadge, StatusBadge } from "../components/Badges";
+import { SafetyProofSummary } from "../components/SafetyProofSummary";
 import { ErrorState, LoadingState } from "../components/States";
 import { formatIST, getDueLabel } from "../lib/format";
 
@@ -113,6 +114,8 @@ export function TrackPage() {
               <span>Reopens: {data.reopen_count}</span>
             </div>
           </section>
+
+          <SafetyProofSummary summary={data.safety_summary} />
 
           {data.status === "repair_submitted" && (
             <section className="bg-white border-2 border-[#1D4ED8] rounded p-5 space-y-4">

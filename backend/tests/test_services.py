@@ -398,7 +398,7 @@ def test_photo_validation_and_exif_removal(temp_upload_dir: Path):
         filename="road.jpg",
         headers=Headers({"content-type": "image/jpeg"}),
     )
-    rel_full, rel_thumb = asyncio.run(process_and_save_photo(real_upload))
+    rel_full, rel_thumb, _, _ = asyncio.run(process_and_save_photo(real_upload))
 
     saved_full = temp_upload_dir / rel_full
     saved_thumb = temp_upload_dir / rel_thumb

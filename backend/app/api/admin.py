@@ -1,4 +1,4 @@
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends
 from sqlalchemy import or_
@@ -12,13 +12,16 @@ from app.models import Agency, Case, CaseEvent, Photo, User
 from app.schemas import (
     AdminPhotoOut,
     AgencyOut,
+    ApprovePhotoRequest,
     AssignRequest,
     EscalationRunOut,
     PhotoOut,
     RejectRequest,
+    SettingsUpdateRequest,
     StaffCaseDetailOut,
 )
 from app.services.assignment import admin_assign_case
+from app.services.blurring import apply_manual_blur_to_photo
 from app.services.escalation import run_escalation
 from app.services.lifecycle import reject_case
 from app.services.settings_service import get_system_settings, update_system_settings
@@ -107,12 +110,17 @@ def admin_reject_case(
 @router.post("/photos/{photo_id}/approve", response_model=PhotoOut)
 def approve_photo(
     photo_id: str,
+    body: Optional[ApprovePhotoRequest] = Body(default=None),
     admin_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> PhotoOut:
     photo = db.query(Photo).filter(Photo.id == photo_id).first()
     if not photo:
         raise AppError("NOT_FOUND", "Photo not found.", status_code=404)
+    if body and body.manual_blur_boxes:
+        boxes_data = [b.model_dump() for b in body.manual_blur_boxes]
+        apply_manual_blur_to_photo(photo.file_path, photo.thumb_path, boxes_data)
+        photo.manual_blur_boxes = boxes_data
     if not photo.approved:
         photo.approved = True
         db.add(
@@ -126,8 +134,8 @@ def approve_photo(
                 is_public=False,
             )
         )
-        db.commit()
-        db.refresh(photo)
+    db.commit()
+    db.refresh(photo)
     return serialize_photo(photo)
 
 
@@ -141,11 +149,11 @@ def get_settings(
 
 @router.put("/settings")
 def put_settings(
-    patch: Dict[str, Any] = Body(...),
+    patch: SettingsUpdateRequest,
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
-    return update_system_settings(db, patch)
+    return update_system_settings(db, patch.model_dump(exclude_none=True))
 
 
 @router.post("/escalation/run", response_model=EscalationRunOut)

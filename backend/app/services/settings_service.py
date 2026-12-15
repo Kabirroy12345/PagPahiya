@@ -44,6 +44,14 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "bus_stop": 30,
         "worship": 30,
     },
+    "safety_proof": {
+        "min_crossings": 30,
+        "min_reduction_pct": 30.0,
+        "pet_threshold_s": 1.5,
+        "frame_stride": 2,
+        "confidence": 0.35,
+        "raw_video_retention_days": 14,
+    },
 }
 
 SETTINGS_KEY = "system_config"

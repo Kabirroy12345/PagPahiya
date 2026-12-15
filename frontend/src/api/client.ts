@@ -2,13 +2,17 @@ import { getOrCreateDeviceId, getStaffToken } from "../lib/device";
 import type {
   AdminPhoto,
   Agency,
+  BlurBox,
   CaseDetail,
   CaseSummary,
   MetaResponse,
   NearbyCase,
   PhotoOut,
+  ProcessingJob,
   PublicStats,
   ReportCreateOut,
+  SafetyProofPanelData,
+  SafetyVideo,
   StaffCaseDetail,
   StaffDashboard,
   SupportOut,
@@ -149,9 +153,11 @@ export const api = {
       body: JSON.stringify({ reason }),
       auth: true,
     }),
-  approvePhoto: (photoId: string) =>
+  approvePhoto: (photoId: string, manualBlurBoxes: BlurBox[] = []) =>
     request<PhotoOut>(`/admin/photos/${encodeURIComponent(photoId)}/approve`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ manual_blur_boxes: manualBlurBoxes }),
       auth: true,
     }),
   getSettings: () => request<Record<string, unknown>>("/admin/settings", { auth: true }),
@@ -167,4 +173,53 @@ export const api = {
       "/admin/escalation/run",
       { method: "POST", auth: true }
     ),
+
+  // Proof of Safety
+  getSafetyProof: (caseId: string) =>
+    request<SafetyProofPanelData>(`/staff/cases/${encodeURIComponent(caseId)}/safety-proof`, {
+      auth: true,
+    }),
+  uploadSafetyVideo: (caseId: string, formData: FormData) =>
+    request<SafetyVideo>(`/staff/cases/${encodeURIComponent(caseId)}/videos`, {
+      method: "POST",
+      body: formData,
+      auth: true,
+    }),
+  setVideoZone: (videoId: string, zonePolygon: number[][]) =>
+    request<ProcessingJob>(`/staff/videos/${encodeURIComponent(videoId)}/zone`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ zone_polygon: zonePolygon }),
+      auth: true,
+    }),
+  getJobStatus: (jobId: string) =>
+    request<ProcessingJob>(`/staff/jobs/${encodeURIComponent(jobId)}`, { auth: true }),
+  reviewEvent: (eventId: string, reviewStatus: "confirmed" | "false_detection", reviewNote: string) =>
+    request<SafetyProofPanelData>(`/staff/events/${encodeURIComponent(eventId)}/review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ review_status: reviewStatus, review_note: reviewNote }),
+      auth: true,
+    }),
+  addManualEvent: (videoId: string, eventTimeS: number, petS: number, reviewNote: string) =>
+    request<SafetyProofPanelData>(`/staff/videos/${encodeURIComponent(videoId)}/events/manual`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event_time_s: eventTimeS, pet_s: petS, review_note: reviewNote }),
+      auth: true,
+    }),
+  toggleSafetyProof: (caseId: string, requiresSafetyProof: boolean, reason: string) =>
+    request<StaffCaseDetail>(`/admin/cases/${encodeURIComponent(caseId)}/safety-proof/toggle`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requires_safety_proof: requiresSafetyProof, reason }),
+      auth: true,
+    }),
+  closeWithoutProof: (caseId: string, reason: string) =>
+    request<StaffCaseDetail>(`/admin/cases/${encodeURIComponent(caseId)}/close-without-proof`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+      auth: true,
+    }),
 };

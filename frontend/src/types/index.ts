@@ -5,6 +5,8 @@ export type CaseStatus =
   | "assigned"
   | "in_progress"
   | "repair_submitted"
+  | "repaired_still_risky"
+  | "not_enough_data"
   | "verified_closed"
   | "reopened"
   | "rejected";
@@ -66,7 +68,24 @@ export interface CaseSummary {
   supporters_count: number;
   awaiting_confirmation: boolean;
   is_demo: boolean;
+  requires_safety_proof?: boolean;
+  safety_proof_verdict?: string | null;
   created_at: string;
+}
+
+export interface PublicSafetySummary {
+  requires_safety_proof: boolean;
+  verdict?: string | null;
+  citizen_confirmed: boolean;
+  closed_without_proof_reason?: string | null;
+  before_crossings?: number | null;
+  before_near_misses?: number | null;
+  before_rate_per_100?: number | null;
+  after_crossings?: number | null;
+  after_near_misses?: number | null;
+  after_rate_per_100?: number | null;
+  reduction_pct?: number | null;
+  disclaimer: string;
 }
 
 export interface ScoreFactor {
@@ -100,6 +119,10 @@ export interface CaseDetail extends CaseSummary {
   reopen_count: number;
   repair_round: number;
   reject_reason?: string | null;
+  near_miss_rate?: number | null;
+  closed_without_proof_reason?: string | null;
+  citizen_confirmed_at?: string | null;
+  safety_summary?: PublicSafetySummary | null;
   approved_photos: PhotoOut[];
   events: CaseEventOut[];
   has_supported: boolean;
@@ -153,6 +176,11 @@ export interface TrackResponse {
   repair_submitted_at?: string | null;
   awaiting_confirmation: boolean;
   reopen_count: number;
+  requires_safety_proof?: boolean;
+  safety_proof_verdict?: string | null;
+  closed_without_proof_reason?: string | null;
+  citizen_confirmed_at?: string | null;
+  safety_summary?: PublicSafetySummary | null;
   before_photos: PhotoOut[];
   after_photos: PhotoOut[];
   events: CaseEventOut[];
@@ -201,4 +229,87 @@ export interface AdminPhoto extends PhotoOut {
   case_id: string;
   case_public_id: string;
   case_title: string;
+}
+
+export interface BlurBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface ProcessingJob {
+  id: string;
+  video_id: string;
+  status: "queued" | "running" | "done" | "failed";
+  progress: number;
+  error_message?: string | null;
+  created_at: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+}
+
+export interface NearMissEvent {
+  id: string;
+  video_id: string;
+  event_time_s: number;
+  pet_s: number;
+  walker_track_id?: number | null;
+  rider_track_id?: number | null;
+  clip_url?: string | null;
+  review_status: "pending" | "confirmed" | "false_detection";
+  is_manual: boolean;
+  reviewed_by?: string | null;
+  review_note: string;
+}
+
+export interface SafetyVideo {
+  id: string;
+  case_id: string;
+  kind: "before" | "after";
+  repair_round: number;
+  recorded_at: string;
+  duration_s: number;
+  width: number;
+  height: number;
+  frame_url: string;
+  zone_polygon?: number[][] | null;
+  walker_crossings: number;
+  uploaded_by: string;
+  latest_job?: ProcessingJob | null;
+  events: NearMissEvent[];
+}
+
+export interface SafetyVideoComparisonSummary {
+  video_id: string;
+  kind: string;
+  repair_round: number;
+  recorded_at: string;
+  duration_s: number;
+  walker_crossings: number;
+  confirmed_near_misses: number;
+  pending_events: number;
+  false_detections: number;
+  rate_per_100?: number | null;
+  job_status: string;
+  all_reviewed: boolean;
+}
+
+export interface SafetyProofPanelData {
+  case_public_id: string;
+  requires_safety_proof: boolean;
+  comparison: {
+    requires_safety_proof: boolean;
+    verdict: string;
+    reason: string;
+    before_rate_per_100?: number | null;
+    after_rate_per_100?: number | null;
+    reduction_pct?: number | null;
+    before?: SafetyVideoComparisonSummary | null;
+    after?: SafetyVideoComparisonSummary | null;
+    time_of_day_warning?: string | null;
+    disclaimer: string;
+    citizen_confirmed: boolean;
+  };
+  videos: SafetyVideo[];
 }

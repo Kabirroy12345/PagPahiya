@@ -12,12 +12,18 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 
-# Local SQLite databases & uploaded photos
+# Local SQLite databases, uploaded photos, videos, clips & model weights
 *.db
 *.sqlite
 *.sqlite3
 uploads/
 backend/uploads/
+videos/
+clips/
+frames/
+models/
+*.pt
+*.onnx
 
 # Node & Frontend build outputs
 node_modules/

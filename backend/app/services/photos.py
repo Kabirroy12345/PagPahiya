@@ -1,7 +1,7 @@
 import io
 import uuid
 from pathlib import Path
-from typing import Tuple
+from typing import Optional, Tuple
 
 from fastapi import UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -16,15 +16,34 @@ MAX_DIMENSION = 1600
 THUMB_DIMENSION = 400
 
 
-async def process_and_save_photo(upload: UploadFile) -> Tuple[str, str]:
-    """Validate real image with Pillow, strip EXIF via re-encode, resize <=1600px, save + thumb."""
-    raw_bytes = await upload.read()
+async def process_and_save_photo(upload: UploadFile) -> Tuple[str, str, bool, Optional[str]]:
+    """Validate real image with Pillow, strip EXIF via re-encode, resize <=1600px, save + thumb + blur."""
+    chunks = []
+    total_bytes = 0
+    chunk_size = 64 * 1024
+    while True:
+        chunk = await upload.read(chunk_size)
+        if not chunk:
+            break
+        total_bytes += len(chunk)
+        if total_bytes > MAX_FILE_BYTES:
+            raise AppError(
+                "FILE_TOO_LARGE",
+                "Each photo must be 8 MB or smaller.",
+                status_code=400,
+            )
+        chunks.append(chunk)
+    raw_bytes = b"".join(chunks)
     if not raw_bytes:
         raise AppError("INVALID_IMAGE", "Uploaded file is empty.", status_code=400)
-    if len(raw_bytes) > MAX_FILE_BYTES:
+
+    is_jpeg = raw_bytes.startswith(b"\xff\xd8\xff")
+    is_png = raw_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    is_webp = len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP"
+    if not (is_jpeg or is_png or is_webp):
         raise AppError(
-            "FILE_TOO_LARGE",
-            "Each photo must be 8 MB or smaller.",
+            "INVALID_IMAGE",
+            "Only JPG, PNG, and WebP images are allowed.",
             status_code=400,
         )
 
@@ -69,15 +88,26 @@ async def process_and_save_photo(upload: UploadFile) -> Tuple[str, str]:
             thumb.thumbnail((THUMB_DIMENSION, THUMB_DIMENSION), Image.Resampling.LANCZOS)
             thumb.save(thumb_dest, format=fmt, **save_kwargs)
 
-            return rel_full, rel_thumb
+            from app.services.blurring import auto_blur_photo_file
+
+            auto_blurred, blur_warning = auto_blur_photo_file(full_dest, thumb_dest)
+            return rel_full, rel_thumb, auto_blurred, blur_warning
     except AppError:
         raise
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+    except (UnidentifiedImageError, ModuleNotFoundError, OSError, ValueError) as exc:
         raise AppError(
             "INVALID_IMAGE",
             "Uploaded file is not a valid JPG, PNG, or WebP image.",
             status_code=400,
         ) from exc
+
+
+def delete_saved_photo(rel_full: str, rel_thumb: str) -> None:
+    base = settings.upload_path.resolve()
+    for rel in (rel_full, rel_thumb):
+        target = (base / rel).resolve()
+        if str(target).startswith(str(base)) and target.exists():
+            target.unlink(missing_ok=True)
 
 
 def resolve_upload_file(rel_path: str) -> Path:

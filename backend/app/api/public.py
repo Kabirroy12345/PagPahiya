@@ -6,8 +6,15 @@ from fastapi.responses import FileResponse
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_device_hash, get_optional_user, limiter
+from app.api.deps import (
+    device_rate_limit_key,
+    get_device_hash,
+    get_optional_user,
+    ip_rate_limit_key,
+    limiter,
+)
 from app.api.serializers import (
+    build_public_safety_summary,
     serialize_case_detail,
     serialize_case_summary,
     serialize_event,
@@ -36,13 +43,16 @@ from app.services.duplicates import (
     generate_tracking_code,
     join_existing_case,
 )
+from app.services.geo import CLOSED_STATUSES, haversine_m
 from app.services.lifecycle import confirm_repair, is_awaiting_confirmation
 from app.services.photos import (
     MAX_FILES_PER_REPORT,
+    delete_saved_photo,
     process_and_save_photo,
     resolve_upload_file,
 )
 from app.services.priority import compute_priority, recalculate_case_priority
+from app.services.safety_proof import default_requires_safety_proof
 from app.services.settings_service import get_system_settings
 
 router = APIRouter(tags=["public"])
@@ -64,6 +74,8 @@ STATUS_LABELS = {
     "assigned": "Assigned",
     "in_progress": "In Progress",
     "repair_submitted": "Repair Submitted",
+    "repaired_still_risky": "Repaired (Still Risky)",
+    "not_enough_data": "Not Enough Data",
     "verified_closed": "Verified Closed",
     "reopened": "Reopened",
     "rejected": "Rejected",
@@ -196,7 +208,8 @@ def get_case(
 
 
 @router.post("/reports", response_model=ReportCreateOut, status_code=201)
-@limiter.limit("5/hour")
+@limiter.limit("5/hour", key_func=ip_rate_limit_key)
+@limiter.limit("5/hour", key_func=device_rate_limit_key)
 async def create_report(
     request: Request,
     category: str = Form(...),
@@ -217,6 +230,29 @@ async def create_report(
             status_code=400,
             fields={"category": "Unsupported category"},
         )
+    clean_title = title.strip()
+    clean_desc = description.strip()
+    if len(clean_title) < 4 or len(clean_title) > 160:
+        raise AppError(
+            "VALIDATION_ERROR",
+            "Title must be between 4 and 160 characters.",
+            status_code=400,
+            fields={"title": "Must be 4-160 characters"},
+        )
+    if len(clean_desc) < 10 or len(clean_desc) > 2000:
+        raise AppError(
+            "VALIDATION_ERROR",
+            "Description must be between 10 and 2000 characters.",
+            status_code=400,
+            fields={"description": "Must be 10-2000 characters"},
+        )
+    if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lng <= 180.0):
+        raise AppError(
+            "VALIDATION_ERROR",
+            "Coordinates out of range (lat -90..90, lng -180..180).",
+            status_code=400,
+            fields={"lat": "Must be -90..90", "lng": "Must be -180..180"},
+        )
     if len(photos) > MAX_FILES_PER_REPORT:
         raise AppError(
             "VALIDATION_ERROR",
@@ -226,18 +262,111 @@ async def create_report(
         )
 
     saved_photos = []
-    for up in photos:
-        if up.filename:
-            saved_photos.append(await process_and_save_photo(up))
+    try:
+        for up in photos:
+            if up.filename:
+                saved_photos.append(await process_and_save_photo(up))
 
-    if join_case_id:
-        existing = db.query(Case).filter(Case.public_id == join_case_id).first()
-        if not existing:
-            raise AppError("NOT_FOUND", "Case to join not found.", status_code=404)
-        case, report, _ = join_existing_case(
-            db, case=existing, description=description.strip(), device_hash=device_hash
+        if join_case_id:
+            existing = db.query(Case).filter(Case.public_id == join_case_id).first()
+            if not existing:
+                raise AppError("NOT_FOUND", "Case to join not found.", status_code=404)
+            if existing.status in CLOSED_STATUSES:
+                raise AppError("CONFLICT", "Cannot join a closed or rejected case.", status_code=409)
+            if existing.category != category:
+                raise AppError(
+                    "VALIDATION_ERROR",
+                    "Joined report must have the same category as the existing case.",
+                    status_code=400,
+                    fields={"category": "Category mismatch"},
+                )
+            cfg = get_system_settings(db)
+            dup_radius = float(cfg["radii"]["duplicate_m"])
+            if haversine_m(lat, lng, existing.lat, existing.lng) > dup_radius:
+                raise AppError(
+                    "VALIDATION_ERROR",
+                    f"Joined report must be within {int(dup_radius)} m of the existing case.",
+                    status_code=400,
+                    fields={"location": f"Must be within {int(dup_radius)} m"},
+                )
+
+            case, report, _ = join_existing_case(
+                db, case=existing, description=clean_desc, device_hash=device_hash
+            )
+            for rel_full, rel_thumb, auto_blurred, blur_warn in saved_photos:
+                db.add(
+                    Photo(
+                        case_id=case.id,
+                        report_id=report.id,
+                        kind="report",
+                        file_path=rel_full,
+                        thumb_path=rel_thumb,
+                        approved=False,
+                        uploaded_by="citizen",
+                        auto_blurred=auto_blurred,
+                        blur_warning=blur_warn,
+                    )
+                )
+            db.commit()
+            return ReportCreateOut(
+                public_id=case.public_id,
+                tracking_code=report.tracking_code,
+                status=case.status,
+                priority_band=case.priority_band,
+                priority_score=case.priority_score,
+                joined_existing=True,
+                message="Added your report and support to the existing danger spot.",
+            )
+
+        public_id = _next_public_id(db)
+        score, band, breakdown = compute_priority(
+            db,
+            category=category,
+            lat=lat,
+            lng=lng,
+            supporters_count=1,
         )
-        for rel_full, rel_thumb in saved_photos:
+        case = Case(
+            public_id=public_id,
+            category=category,
+            title=clean_title,
+            description=clean_desc,
+            lat=lat,
+            lng=lng,
+            address_note=address_note.strip()[:255],
+            status="reported",
+            priority_score=score,
+            priority_band=band,
+            score_breakdown=breakdown,
+            requires_safety_proof=default_requires_safety_proof(category, band),
+            is_demo=False,
+        )
+        db.add(case)
+        db.flush()
+
+        tracking_code = generate_tracking_code(db)
+        report = Report(
+            case_id=case.id,
+            tracking_code=tracking_code,
+            description=clean_desc,
+            device_hash=device_hash,
+        )
+        db.add(report)
+        db.add(Support(case_id=case.id, device_hash=device_hash))
+        db.add(
+            CaseEvent(
+                case_id=case.id,
+                actor="citizen",
+                type="case_reported",
+                from_status=None,
+                to_status="reported",
+                note="Citizen reported a danger spot.",
+                is_public=True,
+            )
+        )
+        db.flush()
+
+        for rel_full, rel_thumb, auto_blurred, blur_warn in saved_photos:
             db.add(
                 Photo(
                     case_id=case.id,
@@ -247,96 +376,35 @@ async def create_report(
                     thumb_path=rel_thumb,
                     approved=False,
                     uploaded_by="citizen",
+                    auto_blurred=auto_blurred,
+                    blur_warning=blur_warn,
                 )
             )
+
+        auto_assign_case(db, case)
         db.commit()
+        db.refresh(case)
+
         return ReportCreateOut(
             public_id=case.public_id,
-            tracking_code=report.tracking_code,
+            tracking_code=tracking_code,
             status=case.status,
             priority_band=case.priority_band,
             priority_score=case.priority_score,
-            joined_existing=True,
-            message="Added your report and support to the existing danger spot.",
+            joined_existing=False,
+            message="Report submitted. Save your tracking code to follow progress and confirm repairs.",
         )
-
-    public_id = _next_public_id(db)
-    score, band, breakdown = compute_priority(
-        db,
-        category=category,
-        lat=lat,
-        lng=lng,
-        supporters_count=1,
-    )
-    case = Case(
-        public_id=public_id,
-        category=category,
-        title=title.strip()[:160],
-        description=description.strip(),
-        lat=lat,
-        lng=lng,
-        address_note=address_note.strip()[:255],
-        status="reported",
-        priority_score=score,
-        priority_band=band,
-        score_breakdown=breakdown,
-        is_demo=False,
-    )
-    db.add(case)
-    db.flush()
-
-    tracking_code = generate_tracking_code(db)
-    report = Report(
-        case_id=case.id,
-        tracking_code=tracking_code,
-        description=description.strip(),
-        device_hash=device_hash,
-    )
-    db.add(report)
-    db.add(Support(case_id=case.id, device_hash=device_hash))
-    db.add(
-        CaseEvent(
-            case_id=case.id,
-            actor="citizen",
-            type="case_reported",
-            from_status=None,
-            to_status="reported",
-            note="Citizen reported a danger spot.",
-            is_public=True,
-        )
-    )
-    db.flush()
-
-    for rel_full, rel_thumb in saved_photos:
-        db.add(
-            Photo(
-                case_id=case.id,
-                report_id=report.id,
-                kind="report",
-                file_path=rel_full,
-                thumb_path=rel_thumb,
-                approved=False,
-                uploaded_by="citizen",
-            )
-        )
-
-    auto_assign_case(db, case)
-    db.commit()
-    db.refresh(case)
-
-    return ReportCreateOut(
-        public_id=case.public_id,
-        tracking_code=tracking_code,
-        status=case.status,
-        priority_band=case.priority_band,
-        priority_score=case.priority_score,
-        joined_existing=False,
-        message="Report submitted. Save your tracking code to follow progress and confirm repairs.",
-    )
+    except Exception:
+        for rel_full, rel_thumb, _, _ in saved_photos:
+            delete_saved_photo(rel_full, rel_thumb)
+        raise
 
 
 @router.post("/cases/{public_id}/support", response_model=SupportOut)
+@limiter.limit("20/minute", key_func=ip_rate_limit_key)
+@limiter.limit("20/minute", key_func=device_rate_limit_key)
 def support_case(
+    request: Request,
     public_id: str,
     device_hash: str = Depends(get_device_hash),
     db: Session = Depends(get_db),
@@ -418,6 +486,11 @@ def track_by_code(
         repair_submitted_at=case.repair_submitted_at,
         awaiting_confirmation=is_awaiting_confirmation(case),
         reopen_count=case.reopen_count,
+        requires_safety_proof=case.requires_safety_proof,
+        safety_proof_verdict=case.safety_proof_verdict,
+        closed_without_proof_reason=case.closed_without_proof_reason,
+        citizen_confirmed_at=case.citizen_confirmed_at,
+        safety_summary=build_public_safety_summary(db, case),
         before_photos=before_photos,
         after_photos=after_photos,
         events=public_events,
@@ -425,7 +498,10 @@ def track_by_code(
 
 
 @router.post("/cases/{public_id}/confirm", response_model=CaseDetailOut)
+@limiter.limit("20/minute", key_func=ip_rate_limit_key)
+@limiter.limit("20/minute", key_func=device_rate_limit_key)
 def confirm_case_repair(
+    request: Request,
     public_id: str,
     body: ConfirmRequest,
     device_hash: str = Depends(get_device_hash),
@@ -459,7 +535,15 @@ def confirm_case_repair(
 def public_stats(db: Session = Depends(get_db)) -> PublicStatsOut:
     all_cases = db.query(Case).all()
     now = datetime.now(timezone.utc)
-    open_statuses = {"reported", "assigned", "in_progress", "repair_submitted", "reopened"}
+    open_statuses = {
+        "reported",
+        "assigned",
+        "in_progress",
+        "repair_submitted",
+        "reopened",
+        "repaired_still_risky",
+        "not_enough_data",
+    }
 
     by_band = {"high": 0, "medium": 0, "low": 0}
     by_status: dict[str, int] = {}
@@ -493,6 +577,19 @@ def public_stats(db: Session = Depends(get_db)) -> PublicStatsOut:
     )
 
 
+def _assert_can_view_photo(photo: Photo, staff_user: Optional[User]) -> None:
+    if photo.approved:
+        return
+    if staff_user is None:
+        raise AppError("FORBIDDEN", "Photo pending admin approval.", status_code=403)
+    if staff_user.role == "officer" and photo.case.agency_id != staff_user.agency_id:
+        raise AppError(
+            "FORBIDDEN",
+            "Officers can only view unapproved photos for their own agency.",
+            status_code=403,
+        )
+
+
 @router.get("/photos/{photo_id}/file")
 def get_photo_file(
     photo_id: str,
@@ -502,8 +599,7 @@ def get_photo_file(
     photo = db.query(Photo).filter(Photo.id == photo_id).first()
     if not photo:
         raise AppError("NOT_FOUND", "Photo not found.", status_code=404)
-    if not photo.approved and staff_user is None:
-        raise AppError("FORBIDDEN", "Photo pending admin approval.", status_code=403)
+    _assert_can_view_photo(photo, staff_user)
     path = resolve_upload_file(photo.file_path)
     return FileResponse(path)
 
@@ -517,7 +613,6 @@ def get_photo_thumb(
     photo = db.query(Photo).filter(Photo.id == photo_id).first()
     if not photo:
         raise AppError("NOT_FOUND", "Photo not found.", status_code=404)
-    if not photo.approved and staff_user is None:
-        raise AppError("FORBIDDEN", "Photo pending admin approval.", status_code=403)
+    _assert_can_view_photo(photo, staff_user)
     path = resolve_upload_file(photo.thumb_path)
     return FileResponse(path)

@@ -51,6 +51,8 @@ export const STATUS_LABEL: Record<string, string> = {
   assigned: "Assigned",
   in_progress: "In Progress",
   repair_submitted: "Repair Submitted",
+  repaired_still_risky: "Repaired (Still Risky)",
+  not_enough_data: "Not Enough Data",
   verified_closed: "Verified Closed",
   reopened: "Reopened",
   rejected: "Rejected",

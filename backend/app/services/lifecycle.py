@@ -10,7 +10,6 @@ from app.services.assignment import deadline_days_for_band
 from app.services.geo import haversine_m
 from app.services.settings_service import get_system_settings
 
-# Extensible status list (Phase 2 adds repaired_still_risky, not_enough_data)
 VALID_STATUSES = {
     "reported",
     "assigned",
@@ -18,6 +17,8 @@ VALID_STATUSES = {
     "repair_submitted",
     "verified_closed",
     "reopened",
+    "repaired_still_risky",
+    "not_enough_data",
     "rejected",
 }
 
@@ -26,7 +27,9 @@ ALLOWED_TRANSITIONS = {
     "assigned": {"in_progress"},
     "in_progress": {"repair_submitted"},
     "reopened": {"in_progress"},
-    "repair_submitted": {"verified_closed", "reopened"},
+    "repaired_still_risky": {"in_progress"},
+    "not_enough_data": {"in_progress", "repair_submitted", "verified_closed", "reopened"},
+    "repair_submitted": {"verified_closed", "reopened", "repaired_still_risky", "not_enough_data"},
 }
 
 
@@ -125,6 +128,8 @@ def submit_repair(
     note: str,
     file_path: str,
     thumb_path: str,
+    auto_blurred: bool = True,
+    blur_warning: Optional[str] = None,
     now: Optional[datetime] = None,
 ) -> Case:
     if officer.role != "officer":
@@ -151,6 +156,8 @@ def submit_repair(
     case.status = "repair_submitted"
     case.repair_submitted_at = now_utc
     case.repair_round = (case.repair_round or 0) + 1
+    case.citizen_confirmed_at = None
+    case.safety_proof_verdict = None
 
     photo = Photo(
         case_id=case.id,
@@ -158,8 +165,10 @@ def submit_repair(
         kind="repair",
         file_path=file_path,
         thumb_path=thumb_path,
-        approved=True,
+        approved=False,
         uploaded_by=officer.name,
+        auto_blurred=auto_blurred,
+        blur_warning=blur_warning,
     )
     db.add(photo)
 
@@ -220,7 +229,31 @@ def confirm_repair(
                 "Tracking code does not match this case.",
                 status_code=403,
             )
-        is_reporter = True
+        first_report = (
+            db.query(Report)
+            .filter(Report.case_id == case.id)
+            .order_by(Report.created_at.asc(), Report.id.asc())
+            .first()
+        )
+        if first_report and report.id == first_report.id:
+            is_reporter = True
+        else:
+            # Joiners count as supporters and still require location within 100 m
+            if lat is None or lng is None:
+                raise AppError(
+                    "FORBIDDEN",
+                    "Only the original reporter can confirm without location. Joined reporters count as supporters and must be within 100 m.",
+                    status_code=403,
+                )
+            cfg = get_system_settings(db)
+            max_dist = float(cfg["radii"]["confirmation_m"])
+            dist = haversine_m(lat, lng, case.lat, case.lng)
+            if dist > max_dist:
+                raise AppError(
+                    "FORBIDDEN",
+                    f"You must be within {int(max_dist)} m of the danger spot to confirm (currently {int(dist)} m away).",
+                    status_code=403,
+                )
     else:
         support = (
             db.query(Support)
@@ -315,22 +348,39 @@ def confirm_repair(
     )
 
     if (is_reporter and verdict == "fixed") or supporter_fixed_count >= 2:
-        case.status = "verified_closed"
-        case.closed_at = now_utc
-        db.add(
-            CaseEvent(
-                case_id=case.id,
-                actor="system:confirmation",
-                type="status_changed",
-                from_status="repair_submitted",
-                to_status="verified_closed",
-                note="Fix verified by citizen confirmation.",
-                is_public=True,
+        case.citizen_confirmed_at = now_utc
+        if case.requires_safety_proof and case.safety_proof_verdict != "passed":
+            db.add(
+                CaseEvent(
+                    case_id=case.id,
+                    actor="system:confirmation",
+                    type="citizen_confirmed",
+                    from_status=case.status,
+                    to_status=case.status,
+                    note="Citizen confirmed fix. Waiting for Proof of Safety to pass before closing.",
+                    is_public=True,
+                )
             )
-        )
+        else:
+            prev_st = case.status
+            case.status = "verified_closed"
+            case.closed_at = now_utc
+            db.add(
+                CaseEvent(
+                    case_id=case.id,
+                    actor="system:confirmation",
+                    type="status_changed",
+                    from_status=prev_st,
+                    to_status="verified_closed",
+                    note="Fix verified by citizen confirmation.",
+                    is_public=True,
+                )
+            )
     elif (is_reporter and verdict == "not_fixed") or supporter_not_fixed_count >= 2:
+        prev_st = case.status
         case.status = "reopened"
         case.reopen_count = (case.reopen_count or 0) + 1
+        case.escalation_level = 0
         band_days = deadline_days_for_band(db, case.priority_band)
         half_days = math.ceil(band_days / 2)
         case.due_at = now_utc + timedelta(days=half_days)
@@ -339,9 +389,9 @@ def confirm_repair(
                 case_id=case.id,
                 actor="system:confirmation",
                 type="status_changed",
-                from_status="repair_submitted",
+                from_status=prev_st,
                 to_status="reopened",
-                note=f"Case reopened (round {case.reopen_count}). New deadline in {half_days} days.",
+                note=f"Case reopened (round {case.reopen_count}). Escalation level reset to 0. New deadline in {half_days} days.",
                 is_public=True,
             )
         )
