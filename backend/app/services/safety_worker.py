@@ -147,7 +147,6 @@ def _render_review_clip(
         cap.release()
         return None
 
-    # Index boxes by frame_idx and carry forward on skipped frames
     walker_by_frame: Dict[int, List[Tuple[float, float, float, float]]] = {}
     rider_by_frame: Dict[int, List[Tuple[float, float, float, float]]] = {}
     for w_tr in walkers:
@@ -159,7 +158,6 @@ def _render_review_clip(
 
     last_p_boxes: List[Tuple[float, float, float, float]] = []
     last_v_boxes: List[Tuple[float, float, float, float]] = []
-
     cap.set(cv2.CAP_PROP_POS_FRAMES, start_frame)
     frame_idx = start_frame
     while frame_idx <= end_frame:

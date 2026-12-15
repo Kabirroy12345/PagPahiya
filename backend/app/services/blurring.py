@@ -27,46 +27,34 @@ def _blur_region(img: np.ndarray, x1: int, y1: int, x2: int, y2: int) -> None:
 
 
 def detect_faces_bgr(img: np.ndarray) -> Tuple[List[Tuple[int, int, int, int]], Optional[str]]:
-    """Detect faces using OpenCV YuNet. Returns (boxes, warning_if_unavailable)."""
-    if not YUNET_MODEL_PATH.exists():
-        return [], "Face detector (YuNet) weights not downloaded; inspect manually."
-    if not hasattr(cv2, "FaceDetectorYN_create"):
-        return [], "OpenCV FaceDetectorYN unavailable in this build; inspect manually."
-
+    """Detect faces with YuNet, falling back to Haar when available."""
     h, w = img.shape[:2]
-    try:
-        detector = cv2.FaceDetectorYN_create(
-            str(YUNET_MODEL_PATH), "", (w, h), score_threshold=0.55, nms_threshold=0.3
-        )
-        _, faces = detector.detect(img)
-        boxes: List[Tuple[int, int, int, int]] = []
-        if faces is not None:
-            for f in faces:
-                fx, fy, fw, fh = int(f[0]), int(f[1]), int(f[2]), int(f[3])
-                boxes.append((fx, fy, fx + fw, fy + fh))
-        return boxes, None
-    except Exception as exc:
-        return [], f"Face detection failed ({exc}); inspect manually."
+    warning = None
+    if YUNET_MODEL_PATH.exists() and hasattr(cv2, "FaceDetectorYN_create"):
+        try:
+            detector = cv2.FaceDetectorYN_create(
+                str(YUNET_MODEL_PATH), "", (w, h), score_threshold=0.55, nms_threshold=0.3
+            )
+            _, faces = detector.detect(img)
+            boxes: List[Tuple[int, int, int, int]] = []
+            if faces is not None:
+                for f in faces:
+                    fx, fy, fw, fh = int(f[0]), int(f[1]), int(f[2]), int(f[3])
+                    boxes.append((fx, fy, fx + fw, fy + fh))
+            return boxes, None
+        except Exception as exc:
+            warning = f"Face detection failed ({exc}); inspect manually."
+    else:
+        warning = "Face detector (YuNet) weights not downloaded; inspect manually."
 
-
-def detect_vehicles_bgr(img: np.ndarray) -> Tuple[List[Tuple[float, float, float, float]], Optional[str]]:
-    """Detect vehicles in photos using YOLO nano so number plates can be blurred."""
-    if not YOLO_WEIGHTS_PATH.exists():
-        return [], "Vehicle detector (YOLO) weights not downloaded; inspect number plates manually."
-    try:
-        from ultralytics import YOLO
-
-        model = YOLO(str(YOLO_WEIGHTS_PATH))
-        results = model.predict(
-            img, classes=VEHICLE_COCO_CLASSES, conf=0.30, device="cpu", verbose=False
-        )
-        boxes: List[Tuple[float, float, float, float]] = []
-        if results and results[0].boxes is not None:
-            for b in results[0].boxes.xyxy.cpu().tolist():
-                boxes.append((float(b[0]), float(b[1]), float(b[2]), float(b[3])))
-        return boxes, None
-    except Exception as exc:
-        return [], f"Vehicle plate detection failed ({exc}); inspect manually."
+    haar_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+    if haar_path.exists():
+        cascade = cv2.CascadeClassifier(str(haar_path))
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        detected = cascade.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=4, minSize=(20, 20))
+        boxes = [(int(x), int(y), int(x + fw), int(y + fh)) for x, y, fw, fh in detected]
+        return boxes, warning
+    return [], warning or "Face detector unavailable; inspect manually."
 
 
 def blur_frame_privacy(
@@ -94,11 +82,13 @@ def blur_frame_privacy(
             head_y2 = py1 + 0.28 * (py2 - py1)
             _blur_region(out, int(px1), int(py1), int(px2), int(head_y2))
 
+    # Blur lower 35% of vehicle boxes (likely number plate area)
     if vehicle_boxes:
         for (vx1, vy1, vx2, vy2) in vehicle_boxes:
             plate_y1 = vy1 + 0.65 * (vy2 - vy1)
             _blur_region(out, int(vx1), int(plate_y1), int(vx2), int(vy2))
 
+    # Apply normalized [0..1] manual blur boxes {x, y, w, h}
     if manual_boxes:
         for b in manual_boxes:
             bx = float(b.get("x", 0))

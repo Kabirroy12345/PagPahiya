@@ -204,16 +204,13 @@ def count_zone_crossings(walkers: List[Track], zone_polygon: List[Point2D]) -> i
         in_flags = [point_in_zone(pt.x, pt.y, zone_polygon) for pt in w.points]
         if not any(in_flags):
             continue
-        # Must either cross a zone boundary (had points outside too) OR travel >= min_travel inside
         has_outside = any(not f for f in in_flags)
         crossed_edge = False
         if not has_outside:
-            # Check if displacement inside zone is significant
             inside_pts = [pt for pt, f in zip(w.points, in_flags) if f]
             disp = math.hypot(inside_pts[-1].x - inside_pts[0].x, inside_pts[-1].y - inside_pts[0].y)
             crossed_edge = disp >= min_travel
         else:
-            # Verify at least one segment crosses a zone edge or enters & traverses
             for i in range(len(w.points) - 1):
                 p1 = (w.points[i].x, w.points[i].y)
                 p2 = (w.points[i + 1].x, w.points[i + 1].y)
