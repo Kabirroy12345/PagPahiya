@@ -71,7 +71,7 @@ FastAPI Backend (/api)
 - **Demo Seed**: `backend/scripts/reset_demo.py` & `backend/seed.py` create 4 agencies, 5 staff accounts, 6 road segments, 8 places, 1 active roadwork, and 22 demo cases including `repaired_still_risky` and `not_enough_data` examples labelled **Demo data (not computed from video)**.
 
 ## 6. Results (Measured Only)
-- **Backend test suite (`pytest -v` on fresh DB)**: Updated after final test run below.
+- **Backend test suite (`pytest -v` on fresh DB)**: **34 passed, 1 skipped** (`test_sec3_real_face_blur_astronaut_and_private_until_approved` skipped because `scikit-image` could not be downloaded over PyPI in this session). `pip check`: **No broken requirements found.**
 - **Frontend build (`npm.cmd run build`)**: `tsc -b && vite build` exited with code **0** (main bundle `224.13 kB` / `71.62 kB` gzip via `React.lazy` route splitting).
 - **Real traffic video (`sample_data/videos/`)**: **Not tested** (no video placed in `sample_data/videos/`). See [docs/evaluation.md](docs/evaluation.md).
 - **Where it fails / limitations**:
