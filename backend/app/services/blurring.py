@@ -1,7 +1,11 @@
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-import cv2
+try:
+    import cv2
+except ImportError:
+    cv2 = None  # type: ignore[assignment]
 import numpy as np
 from PIL import Image
 
@@ -10,6 +14,24 @@ from app.core.config import ROOT_DIR, settings
 YUNET_MODEL_PATH = ROOT_DIR / "models" / "face_detection_yunet_2023mar.onnx"
 YOLO_WEIGHTS_PATH = ROOT_DIR / "models" / "yolov8n.pt"
 VEHICLE_COCO_CLASSES = [1, 2, 3, 5, 7]  # bicycle, car, motorcycle, bus, truck
+
+
+@lru_cache(maxsize=1)
+def _get_cached_yunet() -> Any:
+    if cv2 is None or not YUNET_MODEL_PATH.exists() or not hasattr(cv2, "FaceDetectorYN_create"):
+        return None
+    return cv2.FaceDetectorYN_create(
+        str(YUNET_MODEL_PATH), "", (320, 320), score_threshold=0.55, nms_threshold=0.3
+    )
+
+
+@lru_cache(maxsize=1)
+def _get_cached_yolo() -> Any:
+    if not YOLO_WEIGHTS_PATH.exists():
+        return None
+    from ultralytics import YOLO
+
+    return YOLO(str(YOLO_WEIGHTS_PATH))
 
 
 def _blur_region(img: np.ndarray, x1: int, y1: int, x2: int, y2: int) -> None:
@@ -27,7 +49,9 @@ def _blur_region(img: np.ndarray, x1: int, y1: int, x2: int, y2: int) -> None:
 
 
 def detect_faces_bgr(img: np.ndarray) -> Tuple[List[Tuple[int, int, int, int]], Optional[str]]:
-    """Detect faces using OpenCV YuNet. Returns (boxes, warning_if_unavailable)."""
+    """Detect faces using cached OpenCV YuNet. Returns (boxes, warning_if_unavailable)."""
+    if cv2 is None:
+        return [], "ML components not installed (OpenCV missing); inspect manually."
     if not YUNET_MODEL_PATH.exists():
         return [], "Face detector (YuNet) weights not downloaded; inspect manually."
     if not hasattr(cv2, "FaceDetectorYN_create"):
@@ -35,9 +59,10 @@ def detect_faces_bgr(img: np.ndarray) -> Tuple[List[Tuple[int, int, int, int]], 
 
     h, w = img.shape[:2]
     try:
-        detector = cv2.FaceDetectorYN_create(
-            str(YUNET_MODEL_PATH), "", (w, h), score_threshold=0.55, nms_threshold=0.3
-        )
+        detector = _get_cached_yunet()
+        if detector is None:
+            return [], "Face detector (YuNet) unavailable; inspect manually."
+        detector.setInputSize((w, h))
         _, faces = detector.detect(img)
         boxes: List[Tuple[int, int, int, int]] = []
         if faces is not None:
@@ -50,13 +75,13 @@ def detect_faces_bgr(img: np.ndarray) -> Tuple[List[Tuple[int, int, int, int]], 
 
 
 def detect_vehicles_bgr(img: np.ndarray) -> Tuple[List[Tuple[float, float, float, float]], Optional[str]]:
-    """Detect vehicles in photos using YOLO nano so number plates can be blurred."""
+    """Detect vehicles in photos using cached YOLO nano so number plates can be blurred."""
     if not YOLO_WEIGHTS_PATH.exists():
         return [], "Vehicle detector (YOLO) weights not downloaded; inspect number plates manually."
     try:
-        from ultralytics import YOLO
-
-        model = YOLO(str(YOLO_WEIGHTS_PATH))
+        model = _get_cached_yolo()
+        if model is None:
+            return [], "Vehicle detector (YOLO) unavailable; inspect manually."
         results = model.predict(
             img, classes=VEHICLE_COCO_CLASSES, conf=0.30, device="cpu", verbose=False
         )
@@ -65,6 +90,8 @@ def detect_vehicles_bgr(img: np.ndarray) -> Tuple[List[Tuple[float, float, float
             for b in results[0].boxes.xyxy.cpu().tolist():
                 boxes.append((float(b[0]), float(b[1]), float(b[2]), float(b[3])))
         return boxes, None
+    except ImportError:
+        return [], "ML components not installed (Ultralytics missing); inspect number plates manually."
     except Exception as exc:
         return [], f"Vehicle plate detection failed ({exc}); inspect manually."
 

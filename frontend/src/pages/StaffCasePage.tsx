@@ -227,7 +227,7 @@ export function StaffCasePage() {
       </section>
 
       {/* Proof of Safety */}
-      {me && <SafetyProofPanel caseId={c.public_id} userRole={me.role} />}
+      {me && <SafetyProofPanel caseId={c.public_id} userRole={me.role} userName={me.name} />}
 
       {/* Audit history */}
       <section className="bg-white border border-[#E2E8F0] rounded p-5 space-y-3">

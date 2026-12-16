@@ -100,9 +100,15 @@ export function CaseClusterMap({
         {roadworks.map((rw) => (
           <Marker key={rw.id} position={[rw.lat, rw.lng]} icon={roadworkIcon}>
             <Popup>
-              <div className="text-xs space-y-1">
+              <div className="text-xs space-y-1.5">
                 <div className="font-bold text-amber-800">Roadwork: {rw.title}</div>
                 {rw.diversion_note && <div>Diversion: {rw.diversion_note}</div>}
+                <a
+                  href={`/report?category=obstruction_into_traffic&lat=${rw.lat}&lng=${rw.lng}&title=${encodeURIComponent(`Missing barrier at roadwork: ${rw.title}`)}`}
+                  className="inline-block font-semibold text-[#1D4ED8] underline"
+                >
+                  Report a problem here
+                </a>
               </div>
             </Popup>
           </Marker>

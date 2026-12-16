@@ -9,9 +9,11 @@ import { LoadingState } from "./States";
 export function SafetyProofPanel({
   caseId,
   userRole,
+  userName,
 }: {
   caseId: string;
   userRole: "officer" | "admin";
+  userName?: string;
 }) {
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<"before" | "after">("before");
@@ -34,6 +36,7 @@ export function SafetyProofPanel({
   const [toggleReason, setToggleReason] = useState("");
   const [closeReason, setCloseReason] = useState("");
   const [adminMsg, setAdminMsg] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["safety-proof", caseId],
@@ -76,11 +79,20 @@ export function SafetyProofPanel({
   });
 
   const reviewMutation = useMutation({
-    mutationFn: ({ eventId, status }: { eventId: string; status: "confirmed" | "false_detection" }) =>
-      api.reviewEvent(eventId, status, reviewNotes[eventId] || ""),
+    mutationFn: ({ eventId, status }: { eventId: string; status: "confirmed" | "false_detection" }) => {
+      const note = (reviewNotes[eventId] || "").trim();
+      if (status === "false_detection" && note.length < 5) {
+        throw new Error("A note of at least 5 characters is required to mark false detection.");
+      }
+      return api.reviewEvent(eventId, status, note);
+    },
     onSuccess: () => {
+      setReviewError(null);
       queryClient.invalidateQueries({ queryKey: ["safety-proof", caseId] });
       queryClient.invalidateQueries({ queryKey: ["staff-case", caseId] });
+    },
+    onError: (err) => {
+      setReviewError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : "Review failed.");
     },
   });
 
@@ -242,6 +254,7 @@ export function SafetyProofPanel({
       <div className="space-y-4">
         {videos.map((v) => {
           const isDrawing = activeZoneVideoId === v.id;
+          const canReviewVideo = userRole === "admin" && (!userName || v.uploaded_by !== userName);
           return (
             <div key={v.id} className="border border-[#E2E8F0] rounded p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -259,7 +272,8 @@ export function SafetyProofPanel({
                       Reviewed by {v.reviewed_by}
                     </span>
                   ) : (
-                    v.latest_job?.status === "done" && (
+                    v.latest_job?.status === "done" &&
+                    (canReviewVideo ? (
                       <button
                         type="button"
                         disabled={markReviewedMutation.isPending}
@@ -268,7 +282,13 @@ export function SafetyProofPanel({
                       >
                         I reviewed the whole video
                       </button>
-                    )
+                    ) : (
+                      <span className="text-xs px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-medium">
+                        {userRole === "admin"
+                          ? "Awaiting another admin to review"
+                          : "Awaiting admin review"}
+                      </span>
+                    ))
                   )}
                   <button
                     type="button"
@@ -356,15 +376,18 @@ export function SafetyProofPanel({
                   <span className="text-xs font-semibold text-[#0B2A5B]">
                     Detected Near-Miss Events ({v.events.length})
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setManualVideoId(manualVideoId === v.id ? null : v.id)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D4ED8]"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add missed event</span>
-                  </button>
+                  {canReviewVideo && (
+                    <button
+                      type="button"
+                      onClick={() => setManualVideoId(manualVideoId === v.id ? null : v.id)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D4ED8]"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add missed event</span>
+                    </button>
+                  )}
                 </div>
+                {reviewError && <p className="text-xs text-[#B91C1C] font-medium">{reviewError}</p>}
 
                 {manualVideoId === v.id && (
                   <div className="p-3 rounded border border-[#E2E8F0] bg-[#F8FAFC] grid grid-cols-1 sm:grid-cols-4 gap-2">
@@ -414,37 +437,45 @@ export function SafetyProofPanel({
                       </div>
                       {ev.clip_url && <SecureVideo src={ev.clip_url} className="w-full max-w-sm rounded border border-[#E2E8F0]" />}
                     </div>
-                    <div className="flex flex-col gap-2 min-w-[200px]">
-                      <input
-                        type="text"
-                        placeholder="Review note (optional)"
-                        value={reviewNotes[ev.id] ?? ev.review_note}
-                        onChange={(e) =>
-                          setReviewNotes((m) => ({ ...m, [ev.id]: e.target.value }))
-                        }
-                        className="min-h-[38px] px-2.5 rounded border border-[#E2E8F0] text-xs bg-white"
-                      />
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => reviewMutation.mutate({ eventId: ev.id, status: "confirmed" })}
-                          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 rounded bg-emerald-700 text-white text-xs font-semibold"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Confirmed</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            reviewMutation.mutate({ eventId: ev.id, status: "false_detection" })
+                    {canReviewVideo ? (
+                      <div className="flex flex-col gap-2 min-w-[200px]">
+                        <input
+                          type="text"
+                          placeholder="Review note (min 5 chars for False)"
+                          value={reviewNotes[ev.id] ?? ev.review_note}
+                          onChange={(e) =>
+                            setReviewNotes((m) => ({ ...m, [ev.id]: e.target.value }))
                           }
-                          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 rounded border border-red-300 bg-white text-[#B91C1C] text-xs font-semibold"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                          <span>False</span>
-                        </button>
+                          className="min-h-[38px] px-2.5 rounded border border-[#E2E8F0] text-xs bg-white"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => reviewMutation.mutate({ eventId: ev.id, status: "confirmed" })}
+                            className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 rounded bg-emerald-700 text-white text-xs font-semibold"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Confirmed</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              reviewMutation.mutate({ eventId: ev.id, status: "false_detection" })
+                            }
+                            className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 rounded border border-red-300 bg-white text-[#B91C1C] text-xs font-semibold"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>False</span>
+                          </button>
+                        </div>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="text-xs text-[#64748B] self-center">
+                        {userRole === "admin"
+                          ? "Awaiting another admin to review"
+                          : "Awaiting admin review"}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

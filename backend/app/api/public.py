@@ -115,7 +115,9 @@ def get_meta(db: Session = Depends(get_db)) -> MetaResponse:
 
 
 @router.get("/cases", response_model=CaseListResponse)
+@limiter.limit("60/minute", key_func=ip_rate_limit_key)
 def list_cases(
+    request: Request,
     status: Optional[str] = Query(default=None),
     category: Optional[str] = Query(default=None),
     band: Optional[str] = Query(default=None),
@@ -165,7 +167,9 @@ def list_cases(
 
 
 @router.get("/cases/nearby", response_model=List[NearbyCaseOut])
+@limiter.limit("60/minute", key_func=ip_rate_limit_key)
 def nearby_cases(
+    request: Request,
     lat: float = Query(...),
     lng: float = Query(...),
     category: Optional[str] = Query(default=None),
@@ -532,7 +536,8 @@ def confirm_case_repair(
 
 
 @router.get("/stats/public", response_model=PublicStatsOut)
-def public_stats(db: Session = Depends(get_db)) -> PublicStatsOut:
+@limiter.limit("60/minute", key_func=ip_rate_limit_key)
+def public_stats(request: Request, db: Session = Depends(get_db)) -> PublicStatsOut:
     all_cases = db.query(Case).all()
     now = datetime.now(timezone.utc)
     open_statuses = {

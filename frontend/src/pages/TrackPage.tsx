@@ -143,8 +143,8 @@ export function TrackPage() {
                 <div className="space-y-2">
                   <div className="text-xs font-semibold text-[#0B2A5B]">After (Repair Submitted)</div>
                   {data.after_photos.length === 0 ? (
-                    <div className="h-40 rounded border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-center text-xs text-[#64748B]">
-                      No repair photo
+                    <div className="h-40 rounded border border-amber-200 bg-amber-50 flex items-center justify-center text-xs font-medium text-amber-900 px-3 text-center">
+                      Repair photo awaiting privacy review
                     </div>
                   ) : (
                     data.after_photos.map((p) => (

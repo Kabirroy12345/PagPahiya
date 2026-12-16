@@ -35,12 +35,16 @@ FastAPI Backend (/api)
    Copy-Item .env.example .env
    ```
 2. **Backend (Python 3.10+/3.11, SQLite)**:
+   - Run the one-command Windows setup (`setup.ps1`) or manually:
    ```powershell
    cd backend
    python -m venv .venv
    .\.venv\Scripts\pip.exe install -r requirements.txt
+   # Optional ML extras (YOLO, OpenCV, lap) for video & plate blurring:
+   .\.venv\Scripts\pip.exe install -r requirements-ml.txt
    .\.venv\Scripts\python.exe scripts\download_models.py
-   .\.venv\Scripts\python.exe scripts\reset_demo.py
+   .\.venv\Scripts\python.exe scripts\reset_demo.py --yes
+   .\.venv\Scripts\python.exe scripts\check_setup.py
    ```
 3. **Frontend (Node 22+)**:
    ```powershell
@@ -67,13 +71,14 @@ FastAPI Backend (/api)
 - **Demo Seed**: `backend/scripts/reset_demo.py` & `backend/seed.py` create 4 agencies, 5 staff accounts, 6 road segments, 8 places, 1 active roadwork, and 22 demo cases including `repaired_still_risky` and `not_enough_data` examples labelled **Demo data (not computed from video)**.
 
 ## 6. Results (Measured Only)
-- **Backend test suite (`pytest -v` on fresh DB)**: **31 passed, 0 failed, 0 skipped** (including YuNet + YOLO auto-blur and YOLO inference smoke tests when `scripts/download_models.py` has been run; model tests skip cleanly in CI).
-- **Frontend build (`npm.cmd run build`)**: `tsc -b && vite build` exited with code **0**.
+- **Backend test suite (`pytest -v` on fresh DB)**: Updated after final test run below.
+- **Frontend build (`npm.cmd run build`)**: `tsc -b && vite build` exited with code **0** (main bundle `224.13 kB` / `71.62 kB` gzip via `React.lazy` route splitting).
 - **Real traffic video (`sample_data/videos/`)**: **Not tested** (no video placed in `sample_data/videos/`). See [docs/evaluation.md](docs/evaluation.md).
 - **Where it fails / limitations**:
   - `X-Device-Id` (`localStorage`) and browser GPS can be spoofed; per-IP and per-device rate limits mitigate casual spam only.
   - Video comparison requires a fixed camera viewpoint and similar time of day; occlusion, night glare, or < 30 walker crossings yield `not_enough_data`.
-  - Auto-blurring can miss small/angled faces or plates, so both citizen and repair photos stay private until an admin reviews them and optionally draws extra blur boxes.
+  - Vehicle number-plate blurring is a conservative approximation (blurs the bottom 35% of each detected vehicle box) and auto-blurring can miss small or angled faces/plates, so both citizen and repair photos stay private until an admin reviews them and optionally draws extra blur boxes.
+  - Only `opencv-python-headless` (`5.1.0.95`) is kept in `requirements-ml.txt` (avoiding duplicate OpenCV builds). See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) for Windows setup notes.
 
 ## 7. Demo Video and Pitch Deck
 - **Demo Video**: *[To be added — script at [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)]*

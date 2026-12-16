@@ -244,6 +244,16 @@ def get_video_frame(
     if not video:
         raise AppError("NOT_FOUND", "Video not found.", status_code=404)
     _find_case_for_staff(db, video.case_id, user)
+
+    try:
+        import cv2  # noqa: F401
+        import ultralytics  # noqa: F401
+    except ImportError as exc:
+        raise AppError(
+            "ML_NOT_INSTALLED",
+            "ML components not installed. Install backend/requirements-ml.txt to process safety videos.",
+            status_code=503,
+        ) from exc
     path = resolve_upload_file(video.frame_path)
     return FileResponse(path, media_type="image/jpeg")
 
@@ -259,6 +269,16 @@ def set_video_zone_and_queue(
     if not video:
         raise AppError("NOT_FOUND", "Video not found.", status_code=404)
     _find_case_for_staff(db, video.case_id, user)
+
+    try:
+        import cv2  # noqa: F401
+        import ultralytics  # noqa: F401
+    except ImportError as exc:
+        raise AppError(
+            "ML_NOT_INSTALLED",
+            "ML components not installed. Install backend/requirements-ml.txt to process safety videos.",
+            status_code=503,
+        ) from exc
 
     for pt in body.zone_polygon:
         if len(pt) != 2 or not (0.0 <= pt[0] <= 1.0) or not (0.0 <= pt[1] <= 1.0):
@@ -312,15 +332,32 @@ def get_event_clip(
 @router.post("/staff/videos/{video_id}/mark-reviewed", response_model=SafetyProofPanelOut)
 def mark_video_reviewed(
     video_id: str,
-    user: User = Depends(require_staff),
+    user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> SafetyProofPanelOut:
     video = db.query(SafetyVideo).filter(SafetyVideo.id == video_id).first()
     if not video:
         raise AppError("NOT_FOUND", "Video not found.", status_code=404)
+    if video.uploaded_by == user.name:
+        raise AppError(
+            "FORBIDDEN",
+            "The person who uploaded a video cannot mark it as reviewed.",
+            status_code=403,
+        )
     case = _find_case_for_staff(db, video.case_id, user)
     video.reviewed_by = f"{user.role}:{user.name}"
     video.reviewed_at = datetime.now(timezone.utc)
+    db.add(
+        CaseEvent(
+            case_id=case.id,
+            actor=f"admin:{user.name}",
+            type="video_reviewed",
+            from_status=case.status,
+            to_status=case.status,
+            note=f"Admin {user.name} marked {video.kind} video (round {video.repair_round}) as fully reviewed.",
+            is_public=False,
+        )
+    )
     db.flush()
 
     comp = apply_safety_review_outcome(db, case, actor=f"{user.role}:{user.name}")
@@ -336,17 +373,48 @@ def mark_video_reviewed(
 def review_near_miss_event(
     event_id: str,
     body: EventReviewRequest,
-    user: User = Depends(require_staff),
+    user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> SafetyProofPanelOut:
     ev = db.query(NearMissEvent).filter(NearMissEvent.id == event_id).first()
     if not ev:
         raise AppError("NOT_FOUND", "Event not found.", status_code=404)
+    video = ev.video
+    if video and video.uploaded_by == user.name:
+        raise AppError(
+            "FORBIDDEN",
+            "The person who uploaded a video cannot review its events.",
+            status_code=403,
+        )
+    clean_note = body.review_note.strip()
+    if body.review_status == "false_detection" and len(clean_note) < 5:
+        raise AppError(
+            "VALIDATION_ERROR",
+            "Marking an event as false detection requires a note of at least 5 characters.",
+            status_code=400,
+            fields={"review_note": "At least 5 characters required"},
+        )
     case = _find_case_for_staff(db, ev.case_id, user)
 
     ev.review_status = body.review_status
-    ev.review_note = body.review_note.strip()
+    ev.review_note = clean_note
     ev.reviewed_by = f"{user.role}:{user.name}"
+    if video:
+        # Reset video reviewed state on any event change so it must be confirmed again
+        video.reviewed_by = None
+        video.reviewed_at = None
+    db.add(
+        CaseEvent(
+            case_id=case.id,
+            actor=f"admin:{user.name}",
+            type="event_reviewed",
+            from_status=case.status,
+            to_status=case.status,
+            note=f"Event at {ev.event_time_s}s marked {body.review_status}"
+            + (f": {clean_note}" if clean_note else "."),
+            is_public=False,
+        )
+    )
     db.flush()
 
     comp = apply_safety_review_outcome(db, case, actor=f"{user.role}:{user.name}")
@@ -362,12 +430,18 @@ def review_near_miss_event(
 def add_manual_near_miss_event(
     video_id: str,
     body: ManualEventRequest,
-    user: User = Depends(require_staff),
+    user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> SafetyProofPanelOut:
     video = db.query(SafetyVideo).filter(SafetyVideo.id == video_id).first()
     if not video:
         raise AppError("NOT_FOUND", "Video not found.", status_code=404)
+    if video.uploaded_by == user.name:
+        raise AppError(
+            "FORBIDDEN",
+            "The person who uploaded a video cannot add manual events to it.",
+            status_code=403,
+        )
     case = _find_case_for_staff(db, video.case_id, user)
 
     db.add(
@@ -380,6 +454,19 @@ def add_manual_near_miss_event(
             is_manual=True,
             reviewed_by=f"{user.role}:{user.name}",
             review_note=body.review_note.strip() or "Added manually during human review.",
+        )
+    )
+    video.reviewed_by = None
+    video.reviewed_at = None
+    db.add(
+        CaseEvent(
+            case_id=case.id,
+            actor=f"admin:{user.name}",
+            type="event_reviewed",
+            from_status=case.status,
+            to_status=case.status,
+            note=f"Manual near-miss added at {body.event_time_s}s (PET {body.pet_s}s).",
+            is_public=False,
         )
     )
     db.flush()

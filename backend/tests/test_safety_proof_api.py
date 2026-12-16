@@ -211,16 +211,22 @@ def test_both_closing_orders_still_risky_and_priority_persistence(sp_ctx):
     db.add(ev_after)
     db.commit()
     ev_after_id = ev_after.id
+    va_id = va.id
     db.close()
 
-    # Reviewing last pending event -> passes (75% reduction) -> closes Case A!
+    # Reviewing last pending event by admin -> resets video reviewed state, then admin marks video reviewed -> passes (75% reduction) -> closes Case A!
     r_rev = client.post(
         f"/api/staff/events/{ev_after_id}/review",
-        headers={"Authorization": f"Bearer {off1_tok}"},
+        headers={"Authorization": f"Bearer {adm_tok}"},
         json={"review_status": "confirmed", "review_note": "Confirmed 1 event"},
     )
     assert r_rev.status_code == 200
-    assert r_rev.json()["comparison"]["verdict"] == "passed"
+    r_mark = client.post(
+        f"/api/staff/videos/{va_id}/mark-reviewed",
+        headers={"Authorization": f"Bearer {adm_tok}"},
+    )
+    assert r_mark.status_code == 200
+    assert r_mark.json()["comparison"]["verdict"] == "passed"
 
     case_a_detail = client.get(f"/api/cases/{pub_a}").json()
     assert case_a_detail["status"] == "verified_closed"

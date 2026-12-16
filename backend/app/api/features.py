@@ -3,11 +3,11 @@ import math
 from statistics import median
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_staff
+from app.api.deps import device_rate_limit_key, ip_rate_limit_key, limiter, require_staff
 from app.api.serializers import serialize_case_summary
 from app.core.database import get_db
 from app.core.errors import AppError
@@ -48,16 +48,28 @@ def _point_to_segment_distance_m(
 @router.get("/schools")
 def list_school_zones(db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
     schools = db.query(Place).filter(Place.type == "school").order_by(Place.name).all()
-    all_cases = db.query(Case).filter(Case.status != "rejected").all()
+    if not schools:
+        return []
     now = datetime.now(timezone.utc)
+    lat_delta = 200.0 / 111_000.0
 
     result: List[Dict[str, Any]] = []
     for s in schools:
+        lng_delta = 200.0 / (111_000.0 * max(0.1, math.cos(math.radians(s.lat))))
+        bbox_cases = (
+            db.query(Case)
+            .filter(
+                Case.status != "rejected",
+                Case.lat.between(s.lat - lat_delta, s.lat + lat_delta),
+                Case.lng.between(s.lng - lng_delta, s.lng + lng_delta),
+            )
+            .all()
+        )
         nearby = []
         open_count = 0
         overdue_count = 0
         fixed_count = 0
-        for c in all_cases:
+        for c in bbox_cases:
             dist = haversine_m(s.lat, s.lng, c.lat, c.lng)
             if dist <= 200.0:
                 nearby.append((c, dist))
@@ -93,7 +105,11 @@ class WalkCheckRequest(BaseModel):
 
 
 @router.post("/walk/check")
-def check_walk_route(body: WalkCheckRequest, db: Session = Depends(get_db)) -> Dict[str, Any]:
+@limiter.limit("30/minute", key_func=ip_rate_limit_key)
+@limiter.limit("30/minute", key_func=device_rate_limit_key)
+def check_walk_route(
+    request: Request, body: WalkCheckRequest, db: Session = Depends(get_db)
+) -> Dict[str, Any]:
     for pt in body.route:
         if len(pt) != 2 or not (-90.0 <= pt[0] <= 90.0) or not (-180.0 <= pt[1] <= 180.0):
             raise AppError("VALIDATION_ERROR", "Route points must be valid [lat, lng] pairs.", status_code=400)
@@ -112,7 +128,16 @@ def check_walk_route(body: WalkCheckRequest, db: Session = Depends(get_db)) -> D
 
     matched_cases.sort(key=lambda item: item[1])
 
-    active_works = db.query(Roadwork).filter(Roadwork.active.is_(True)).all()
+    now_utc = datetime.now(timezone.utc)
+    active_works = (
+        db.query(Roadwork)
+        .filter(
+            Roadwork.active.is_(True),
+            Roadwork.start_date <= now_utc,
+            Roadwork.end_date >= now_utc,
+        )
+        .all()
+    )
     matched_works = []
     for rw in active_works:
         min_d = float("inf")
@@ -231,7 +256,12 @@ def list_roadworks(
 ) -> List[Dict[str, Any]]:
     q = db.query(Roadwork)
     if active_only:
-        q = q.filter(Roadwork.active.is_(True))
+        now_utc = datetime.now(timezone.utc)
+        q = q.filter(
+            Roadwork.active.is_(True),
+            Roadwork.start_date <= now_utc,
+            Roadwork.end_date >= now_utc,
+        )
     works = q.order_by(Roadwork.start_date.desc()).all()
     return [
         {

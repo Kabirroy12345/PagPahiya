@@ -291,105 +291,115 @@ export function AdminPage() {
         )}
       </section>
 
-      {/* Photo Approvals */}
-      <section className="bg-white border border-[#E2E8F0] rounded p-5 space-y-4">
-        <h2 className="text-base font-bold text-[#0B2A5B]">
-          Pending Citizen Photos ({pendingPhotos?.length || 0})
-        </h2>
-        {!pendingPhotos || pendingPhotos.length === 0 ? (
-          <EmptyState
-            title="No photos awaiting approval"
-            description="All uploaded citizen photos have been reviewed."
-          />
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {pendingPhotos.map((p) => {
-              const boxes = blurBoxes[p.id] || [];
-              const relPos = (e: React.MouseEvent<HTMLDivElement>) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                return {
-                  x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
-                  y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)),
+      {/* Photo Approvals (Citizen & Repair separated) */}
+      {[
+        {
+          title: "Pending Citizen Photos",
+          items: (pendingPhotos || []).filter((p) => p.kind === "report"),
+          emptyDesc: "All citizen photos have been reviewed.",
+        },
+        {
+          title: "Pending Repair Photos",
+          items: (pendingPhotos || []).filter((p) => p.kind === "repair"),
+          emptyDesc: "All officer repair photos have been reviewed.",
+        },
+      ].map((group) => (
+        <section key={group.title} className="bg-white border border-[#E2E8F0] rounded p-5 space-y-4">
+          <h2 className="text-base font-bold text-[#0B2A5B]">
+            {group.title} ({group.items.length})
+          </h2>
+          {group.items.length === 0 ? (
+            <EmptyState title={`No ${group.title.toLowerCase()}`} description={group.emptyDesc} />
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {group.items.map((p) => {
+                const boxes = blurBoxes[p.id] || [];
+                const relPos = (e: React.MouseEvent<HTMLDivElement>) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  return {
+                    x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
+                    y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)),
+                  };
                 };
-              };
-              return (
-                <div key={p.id} className="border border-[#E2E8F0] rounded overflow-hidden bg-[#F8FAFC]">
-                  <div
-                    className="relative cursor-crosshair select-none"
-                    title="Drag to draw an extra privacy blur box"
-                    onMouseDown={(e) => {
-                      const pt = relPos(e);
-                      setDragStart((d) => ({ ...d, [p.id]: pt }));
-                    }}
-                    onMouseUp={(e) => {
-                      const start = dragStart[p.id];
-                      if (!start) return;
-                      const end = relPos(e);
-                      const bx = Math.min(start.x, end.x);
-                      const by = Math.min(start.y, end.y);
-                      const bw = Math.abs(end.x - start.x);
-                      const bh = Math.abs(end.y - start.y);
-                      setDragStart((d) => ({ ...d, [p.id]: null }));
-                      if (bw > 0.02 && bh > 0.02) {
-                        setBlurBoxes((b) => ({
-                          ...b,
-                          [p.id]: [...(b[p.id] || []), { x: bx, y: by, w: bw, h: bh }],
-                        }));
-                      }
-                    }}
-                  >
-                    <SecureImage src={p.url} alt={p.case_title} className="w-full h-44 object-cover" />
-                    {boxes.map((b, idx) => (
-                      <div
-                        key={idx}
-                        style={{
-                          left: `${b.x * 100}%`,
-                          top: `${b.y * 100}%`,
-                          width: `${b.w * 100}%`,
-                          height: `${b.h * 100}%`,
-                        }}
-                        className="absolute bg-slate-900/60 border border-white pointer-events-none"
-                      />
-                    ))}
-                  </div>
-                  <div className="p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#0B2A5B]">{p.case_public_id}</span>
-                      {boxes.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setBlurBoxes((b) => ({ ...b, [p.id]: [] }))}
-                          className="text-xs text-[#1D4ED8] hover:underline"
-                        >
-                          Clear {boxes.length} blur box(es)
-                        </button>
-                      )}
-                    </div>
-                    <div className="text-xs text-[#64748B] truncate">{p.case_title}</div>
-                    {p.blur_warning && (
-                      <div className="p-2 rounded bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
-                        {p.blur_warning}
-                      </div>
-                    )}
-                    <p className="text-[11px] text-[#64748B]">
-                      Drag on photo to add extra blur boxes before approving.
-                    </p>
-                    <button
-                      type="button"
-                      disabled={approvePhotoMutation.isPending}
-                      onClick={() => approvePhotoMutation.mutate(p.id)}
-                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800"
+                return (
+                  <div key={p.id} className="border border-[#E2E8F0] rounded overflow-hidden bg-[#F8FAFC]">
+                    <div
+                      className="relative cursor-crosshair select-none"
+                      title="Drag to draw an extra privacy blur box"
+                      onMouseDown={(e) => {
+                        const pt = relPos(e);
+                        setDragStart((d) => ({ ...d, [p.id]: pt }));
+                      }}
+                      onMouseUp={(e) => {
+                        const start = dragStart[p.id];
+                        if (!start) return;
+                        const end = relPos(e);
+                        const bx = Math.min(start.x, end.x);
+                        const by = Math.min(start.y, end.y);
+                        const bw = Math.abs(end.x - start.x);
+                        const bh = Math.abs(end.y - start.y);
+                        setDragStart((d) => ({ ...d, [p.id]: null }));
+                        if (bw > 0.02 && bh > 0.02) {
+                          setBlurBoxes((b) => ({
+                            ...b,
+                            [p.id]: [...(b[p.id] || []), { x: bx, y: by, w: bw, h: bh }],
+                          }));
+                        }
+                      }}
                     >
-                      <Check className="w-4 h-4" />
-                      <span>Approve Photo</span>
-                    </button>
+                      <SecureImage src={p.url} alt={p.case_title} className="w-full h-44 object-cover" />
+                      {boxes.map((b, idx) => (
+                        <div
+                          key={idx}
+                          style={{
+                            left: `${b.x * 100}%`,
+                            top: `${b.y * 100}%`,
+                            width: `${b.w * 100}%`,
+                            height: `${b.h * 100}%`,
+                          }}
+                          className="absolute bg-slate-900/60 border border-white pointer-events-none"
+                        />
+                      ))}
+                    </div>
+                    <div className="p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#0B2A5B]">{p.case_public_id}</span>
+                        {boxes.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setBlurBoxes((b) => ({ ...b, [p.id]: [] }))}
+                            className="text-xs text-[#1D4ED8] hover:underline"
+                          >
+                            Clear {boxes.length} blur box(es)
+                          </button>
+                        )}
+                      </div>
+                      <div className="text-xs text-[#64748B] truncate">{p.case_title}</div>
+                      {p.blur_warning && (
+                        <div className="p-2 rounded bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                          {p.blur_warning}
+                        </div>
+                      )}
+                      <p className="text-[11px] text-[#64748B]">
+                        Drag on photo to add extra blur boxes before approving.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={approvePhotoMutation.isPending}
+                        onClick={() => approvePhotoMutation.mutate(p.id)}
+                        className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800"
+                      >
+                        <Check className="w-4 h-4" />
+                        <span>Approve Photo</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ))}
 
       {/* Settings */}
       <section className="bg-white border border-[#E2E8F0] rounded p-5 space-y-4">

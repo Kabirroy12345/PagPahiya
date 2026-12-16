@@ -182,9 +182,9 @@ def test_b4_b5_not_enough_data_confirm_and_explicit_video_review_required(p3_ctx
     assert r_conf.status_code == 200
     assert r_conf.json()["status"] == "not_enough_data"
 
-    # Now staff clicks "I reviewed the whole video" on both videos -> verdict becomes passed -> closes case!
-    assert client.post(f"/api/staff/videos/{vb_id}/mark-reviewed", headers={"Authorization": f"Bearer {off1_tok}"}).status_code == 200
-    r_mark_a = client.post(f"/api/staff/videos/{va_id}/mark-reviewed", headers={"Authorization": f"Bearer {off1_tok}"})
+    # Now a different admin clicks "I reviewed the whole video" on both videos -> verdict becomes passed -> closes case!
+    assert client.post(f"/api/staff/videos/{vb_id}/mark-reviewed", headers={"Authorization": f"Bearer {adm_tok}"}).status_code == 200
+    r_mark_a = client.post(f"/api/staff/videos/{va_id}/mark-reviewed", headers={"Authorization": f"Bearer {adm_tok}"})
     assert r_mark_a.status_code == 200
     assert r_mark_a.json()["comparison"]["verdict"] == "passed"
 

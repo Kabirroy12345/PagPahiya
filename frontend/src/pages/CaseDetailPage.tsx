@@ -329,6 +329,12 @@ export function CaseDetailPage() {
       {/* Approved Photos */}
       <section className="bg-white border border-[#E2E8F0] rounded p-5 sm:p-6 space-y-3">
         <h2 className="text-base font-bold text-[#0B2A5B]">Approved Photos</h2>
+        {(c.status === "repair_submitted" || c.status === "not_enough_data") &&
+          !c.approved_photos.some((p) => p.kind === "repair") && (
+            <div className="p-3 rounded bg-amber-50 border border-amber-200 text-xs font-medium text-amber-900">
+              Repair photo awaiting privacy review.
+            </div>
+          )}
         {c.approved_photos.length === 0 ? (
           <p className="text-sm text-[#64748B]">
             No approved public photos yet. Citizen photos are reviewed by an admin before public display.

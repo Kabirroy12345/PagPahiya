@@ -1,5 +1,10 @@
 from contextlib import asynccontextmanager
+import os
 import sys
+
+# Prevent Ultralytics from auto-installing packages or syncing analytics at runtime
+os.environ.setdefault("YOLO_AUTOINSTALL", "false")
+os.environ.setdefault("ULTRALYTICS_SETTINGS", "false")
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import FastAPI
@@ -42,6 +47,12 @@ def _daily_cleanup_job() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     is_test = settings.DISABLE_BACKGROUND_WORKERS or ("pytest" in sys.modules)
+    try:
+        from ultralytics import settings as yolo_settings
+
+        yolo_settings.update({"sync": False})
+    except Exception:
+        pass
     scheduler = None
     if not is_test:
         scheduler = BackgroundScheduler()

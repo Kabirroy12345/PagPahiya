@@ -19,7 +19,7 @@ jobs:
           cd backend
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Run pytest (without downloading YOLO weights)
+      - name: Run pytest (core web app without ML extras)
         run: |
           cd backend
           pytest -v

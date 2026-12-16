@@ -17,7 +17,7 @@ MODELS = {
     "yolov8n.pt": {
         "url": "https://github.com/ultralytics/assets/releases/download/v8.2.0/yolov8n.pt",
         "min_bytes": 5_000_000,
-        "sha256": None,  # Verified by size + Ultralytics load
+        "sha256": "f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36",
     },
 }
 

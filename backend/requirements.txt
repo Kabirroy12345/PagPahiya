@@ -14,6 +14,4 @@ slowapi==0.1.9
 pytest==8.3.4
 httpx==0.28.1
 email-validator==2.2.0
-opencv-python-headless==5.1.0.95
-ultralytics==8.4.239
-lap==0.5.12
+requests==2.32.3

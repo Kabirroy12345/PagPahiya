@@ -1,5 +1,9 @@
 # PagPahiya — 2-Minute Demo Video Script
 
+> **Preparation Note**:
+> - **Prepare earlier**: Run `.\backend\.venv\Scripts\python.exe backend\scripts\reset_demo.py --yes` before recording. If you have sample traffic videos in `sample_data/videos/`, run the Proof of Safety processing job beforehand (CPU inference takes tens of seconds per minute of video) or use the seeded `PP-CASE-0021` / `PP-CASE-0022` demo cases.
+> - **Do live**: Citizen reporting (`/report`), Ride Mode simulation (`/ride`), Admin blur-box approval (`/admin`), Officer repair submission (`/staff`), and Citizen confirmation (`/track`).
+
 ## 0:00 – 0:20 | The Problem (20 s)
 - **Visual**: Open `/` (Home) showing the headline *"A danger spot closes only when the danger goes down"* and live ward counts.
 - **Narration**: "In India, two-wheeler riders and pedestrians make up over two-thirds of road deaths. Everyday hazards—missing school crossings, dark stretches, blocked footpaths—go unowned, or get marked 'resolved' after a single repair photo while the spot is still unsafe."

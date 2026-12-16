@@ -281,8 +281,9 @@ def seed() -> None:
                         kind="repair",
                         file_path=r_full,
                         thumb_path=r_thumb,
-                        approved=True,
+                        approved=(st == "verified_closed"),
                         uploaded_by="demo-officer",
+                        auto_blurred=True,
                     )
                 )
 

@@ -6,7 +6,10 @@ import time
 from typing import Dict, List, Optional, Tuple
 import uuid
 
-import cv2
+try:
+    import cv2
+except ImportError:
+    cv2 = None  # type: ignore[assignment]
 from fastapi import UploadFile
 from sqlalchemy.orm import Session
 
@@ -39,6 +42,12 @@ def _ensure_utc(dt: datetime) -> datetime:
 
 async def validate_and_save_video(upload: UploadFile) -> Tuple[str, str, float, int, int, str]:
     """Stream video up to 200 MB, compute SHA-256 hash, verify with OpenCV, check <=10 min, save first frame."""
+    if cv2 is None:
+        raise AppError(
+            "ML_NOT_INSTALLED",
+            "ML components not installed. Install backend/requirements-ml.txt to upload and process videos.",
+            status_code=503,
+        )
     vid_id = uuid.uuid4().hex
     rel_video = f"videos/{vid_id}.mp4"
     rel_frame = f"frames/{vid_id}_frame0.jpg"
@@ -307,7 +316,7 @@ def process_video_job(db: Session, job: ProcessingJob) -> None:
             NearMissEvent.video_id == video.id, NearMissEvent.is_manual.is_(False)
         ).delete()
 
-        for cand in candidates:
+        for idx_c, cand in enumerate(candidates):
             clip_rel_base = f"clips/{video.id}_{uuid.uuid4().hex[:8]}.webm"
             clip_dest = settings.upload_path / clip_rel_base
             actual_dest = _render_review_clip(
@@ -331,6 +340,9 @@ def process_video_job(db: Session, job: ProcessingJob) -> None:
                     is_manual=False,
                 )
             )
+            if candidates:
+                job.progress = min(98, 85 + int(((idx_c + 1) / len(candidates)) * 13))
+                db.commit()
 
         video.walker_crossings = crossings
         job.status = "done"
