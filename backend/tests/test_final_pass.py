@@ -187,8 +187,19 @@ def test_sec2_yolo_autoinstall_disabled_at_app_start():
 def test_sec3_real_face_blur_astronaut_and_private_until_approved(tmp_path: Path):
     if not YUNET_MODEL_PATH.exists():
         pytest.skip("YuNet weights not downloaded")
-    skimage_data = pytest.importorskip("skimage.data")
-    rgb = skimage_data.astronaut()  # 512x512 real human face (public domain)
+    try:
+        from skimage import data as skimage_data
+
+        rgb = skimage_data.astronaut()
+    except ImportError:
+        import requests
+
+        url = "https://raw.githubusercontent.com/scikit-image/scikit-image/main/skimage/data/astronaut.png"
+        resp = requests.get(url, timeout=20)
+        if resp.status_code != 200:
+            pytest.skip("Could not fetch public-domain astronaut face image")
+        rgb = np.array(Image.open(io.BytesIO(resp.content)).convert("RGB"))
+
     full = tmp_path / "astro.jpg"
     thumb = tmp_path / "astro_thumb.jpg"
     Image.fromarray(rgb).save(full, format="JPEG", quality=95)
