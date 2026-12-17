@@ -6,7 +6,7 @@ from sqlalchemy import desc, or_
 from sqlalchemy.orm import Session
 
 from app.api.deps import ip_rate_limit_key, limiter, require_staff
-from app.api.serializers import serialize_case_summary, serialize_staff_case_detail
+from app.api.serializers import serialize_case_summaries, serialize_staff_case_detail
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import create_access_token, verify_password
@@ -20,7 +20,7 @@ from app.schemas import (
     UserOut,
 )
 from app.services.lifecycle import is_awaiting_confirmation, start_work, submit_repair
-from app.services.photos import process_and_save_photo
+from app.services.photos import delete_saved_photo, process_and_save_photo
 
 router = APIRouter(tags=["staff"])
 
@@ -116,7 +116,7 @@ def staff_dashboard(
         overdue_count=overdue_count,
         awaiting_confirmation_count=awaiting_count,
         verified_closed_count=closed_count,
-        cases=[serialize_case_summary(db, c) for c in cases],
+        cases=serialize_case_summaries(db, cases),
     )
 
 
@@ -148,7 +148,7 @@ def list_staff_cases(
         .all()
     )
     return CaseListResponse(
-        items=[serialize_case_summary(db, c) for c in items],
+        items=serialize_case_summaries(db, items),
         total=total,
         page=page,
         page_size=page_size,
@@ -186,14 +186,18 @@ async def submit_case_repair(
 ) -> StaffCaseDetailOut:
     case = _find_case_for_staff(db, case_id, user)
     rel_full, rel_thumb, auto_blurred, blur_warn = await process_and_save_photo(photo)
-    updated = submit_repair(
-        db,
-        case=case,
-        officer=user,
-        note=note,
-        file_path=rel_full,
-        thumb_path=rel_thumb,
-        auto_blurred=auto_blurred,
-        blur_warning=blur_warn,
-    )
-    return serialize_staff_case_detail(db, updated)
+    try:
+        updated = submit_repair(
+            db,
+            case=case,
+            officer=user,
+            note=note,
+            file_path=rel_full,
+            thumb_path=rel_thumb,
+            auto_blurred=auto_blurred,
+            blur_warning=blur_warn,
+        )
+        return serialize_staff_case_detail(db, updated)
+    except Exception:
+        delete_saved_photo(rel_full, rel_thumb)
+        raise

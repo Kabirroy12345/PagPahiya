@@ -7,6 +7,12 @@ import { AwaitingBadge, PriorityBadge, StatusBadge } from "../components/Badges"
 import { SafetyProofSummary } from "../components/SafetyProofSummary";
 import { ErrorState, LoadingState } from "../components/States";
 import { formatIST, getDueLabel } from "../lib/format";
+import { LiquidGlassPanel } from "../components/ui/WatermelonControls";
+import { TextureCard } from "../components/ui/TextureCard";
+import { LiquidMetalButton } from "../components/ui/LiquidMetal";
+import { PageHeading, VerifiedSafeShieldSign } from "../components/ui/RoadSafetySymbols";
+import { useToast } from "../components/ui/Toast";
+import { celebrateSafety } from "../lib/utils";
 
 export function TrackPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -16,6 +22,7 @@ export function TrackPage() {
   const [comment, setComment] = useState("");
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const { toast } = useToast();
 
   useEffect(() => {
     const q = searchParams.get("code") || "";
@@ -41,13 +48,23 @@ export function TrackPage() {
         tracking_code: activeCode,
       });
     },
-    onSuccess: () => {
+    onSuccess: (updated, verdict) => {
       setConfirmError(null);
       setComment("");
       queryClient.invalidateQueries({ queryKey: ["track", activeCode] });
+      if (updated.status === "verified_closed") {
+        toast("Repair verified! Case is now safely closed.", "success");
+        celebrateSafety("VERIFIED SAFE!");
+      } else if (verdict === "fixed") {
+        toast("Citizen confirmation recorded.", "success");
+      } else {
+        toast("Case reopened — agency notified that hazard persists.", "info");
+      }
     },
     onError: (err) => {
-      setConfirmError(err instanceof ApiError ? err.message : "Confirmation failed.");
+      const msg = err instanceof ApiError ? err.message : "Confirmation failed.";
+      setConfirmError(msg);
+      toast(msg, "error");
     },
   });
 
@@ -61,30 +78,29 @@ export function TrackPage() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-[#0B2A5B]">Track Your Report</h1>
-        <p className="text-sm text-[#64748B]">
-          Enter your private tracking code (e.g. PP-TRK-...) to view status or confirm a repair.
-        </p>
-      </div>
-
-      <form onSubmit={handleLookup} className="bg-white border border-[#E2E8F0] rounded p-4 flex flex-col sm:flex-row gap-3">
-        <input
-          type="text"
-          aria-label="Tracking code"
-          placeholder="PP-TRK-XXXXXXXX"
-          value={inputCode}
-          onChange={(e) => setInputCode(e.target.value)}
-          className="flex-1 min-h-[44px] px-3 rounded border border-[#E2E8F0] text-sm font-mono"
+      <LiquidGlassPanel className="space-y-4">
+        <PageHeading
+          eyebrow="PRIVATE CITIZEN VERIFICATION"
+          title="Track Your Report"
+          subtitle="Enter your private tracking code (e.g. PP-TRK-...) to inspect live status or confirm a repair."
+          symbol={<VerifiedSafeShieldSign className="w-8 h-8" />}
         />
-        <button
-          type="submit"
-          className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded bg-[#1D4ED8] text-white text-sm font-semibold"
-        >
-          <Search className="w-4 h-4" aria-hidden="true" />
-          <span>Track</span>
-        </button>
-      </form>
+
+        <form onSubmit={handleLookup} className="flex flex-col sm:flex-row gap-3">
+          <input
+            type="text"
+            aria-label="Tracking code"
+            placeholder="PP-TRK-XXXXXXXX"
+            value={inputCode}
+            onChange={(e) => setInputCode(e.target.value)}
+            className="flex-1 min-h-[46px] px-4 rounded-xl border border-slate-200 bg-white text-sm font-mono font-semibold shadow-sm"
+          />
+          <LiquidMetalButton type="submit" variant="cobalt" size="md">
+            <Search className="w-4 h-4" aria-hidden="true" />
+            <span>Track</span>
+          </LiquidMetalButton>
+        </form>
+      </LiquidGlassPanel>
 
       {isLoading && <LoadingState message="Looking up tracking code..." />}
       {isError && (
@@ -95,9 +111,12 @@ export function TrackPage() {
 
       {data && (
         <div className="space-y-6">
-          <section className="bg-white border border-[#E2E8F0] rounded p-5 space-y-3">
+          <TextureCard accent="cobalt" beam innerClassName="p-5 sm:p-6 space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <Link to={`/cases/${data.public_id}`} className="text-sm font-bold text-[#1D4ED8] hover:underline">
+              <Link
+                to={`/cases/${data.public_id}`}
+                className="font-mono text-sm font-bold text-[#1D4ED8] hover:underline"
+              >
                 {data.public_id}
               </Link>
               <div className="flex items-center gap-2 flex-wrap">
@@ -106,105 +125,124 @@ export function TrackPage() {
                 <AwaitingBadge awaiting={data.awaiting_confirmation} />
               </div>
             </div>
-            <h2 className="text-lg font-bold text-[#0B2A5B]">{data.title}</h2>
-            <p className="text-sm text-[#1E293B]">{data.description}</p>
-            <div className="text-xs text-[#64748B] flex flex-wrap gap-4">
-              <span>Agency: {data.agency_name || "Unassigned"}</span>
+            <h2 className="text-xl font-extrabold text-[#07122b]">{data.title}</h2>
+            <p className="text-sm text-slate-700 leading-relaxed">{data.description}</p>
+            <div className="text-xs text-slate-500 flex flex-wrap gap-4 pt-2 border-t border-slate-200/70">
+              <span>Agency: <strong className="text-slate-700">{data.agency_name || "Unassigned"}</strong></span>
               <span>Due: {getDueLabel(data.due_at, data.status).text} ({formatIST(data.due_at)})</span>
               <span>Reopens: {data.reopen_count}</span>
             </div>
-          </section>
+          </TextureCard>
 
           <SafetyProofSummary summary={data.safety_summary} />
 
           {(data.status === "repair_submitted" || data.status === "not_enough_data") && (
-            <section className="bg-white border-2 border-[#1D4ED8] rounded p-5 space-y-4">
-              <h3 className="text-base font-bold text-[#0B2A5B]">
+            <TextureCard accent="amber" beam innerClassName="p-5 sm:p-6 space-y-4">
+              <h3 className="text-base font-extrabold text-[#07122b]">
                 Repair Submitted — Please Confirm on the Ground
               </h3>
-              <p className="text-sm text-[#64748B]">
-                Compare the before and after photos. This case will only close if you confirm the danger is gone.
+              <p className="text-sm text-slate-600">
+                Compare the before and after photos. This case closes only when you confirm the danger is gone.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <div className="text-xs font-semibold text-[#0B2A5B]">Before (Reported)</div>
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Before (Reported)
+                  </div>
                   {data.before_photos.length === 0 ? (
-                    <div className="h-40 rounded border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-center text-xs text-[#64748B]">
+                    <div className="h-44 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center text-xs text-slate-500">
                       No approved before-photo
                     </div>
                   ) : (
                     data.before_photos.map((p) => (
-                      <img key={p.id} src={p.url} alt="Before repair" className="w-full h-44 object-cover rounded border border-[#E2E8F0]" />
+                      <img
+                        key={p.id}
+                        src={p.url}
+                        alt="Before repair"
+                        className="w-full h-44 object-cover rounded-xl border border-slate-200 shadow-sm"
+                      />
                     ))
                   )}
                 </div>
 
                 <div className="space-y-2">
-                  <div className="text-xs font-semibold text-[#0B2A5B]">After (Repair Submitted)</div>
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    After (Repair Submitted)
+                  </div>
                   {data.after_photos.length === 0 ? (
-                    <div className="h-40 rounded border border-amber-200 bg-amber-50 flex items-center justify-center text-xs font-medium text-amber-900 px-3 text-center">
+                    <div className="h-44 rounded-xl border border-amber-200 bg-amber-50 flex items-center justify-center text-xs font-semibold text-amber-900 px-3 text-center">
                       Repair photo awaiting privacy review
                     </div>
                   ) : (
                     data.after_photos.map((p) => (
-                      <img key={p.id} src={p.url} alt="After repair" className="w-full h-44 object-cover rounded border border-[#E2E8F0]" />
+                      <img
+                        key={p.id}
+                        src={p.url}
+                        alt="After repair"
+                        className="w-full h-44 object-cover rounded-xl border border-slate-200 shadow-sm"
+                      />
                     ))
                   )}
                 </div>
               </div>
 
-              <label className="block space-y-1">
-                <span className="text-xs font-medium text-[#1E293B]">Comment (optional)</span>
+              <label className="block space-y-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Comment (optional)
+                </span>
                 <textarea
                   rows={2}
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
                   placeholder="Describe what you observe at the spot..."
-                  className="w-full p-2.5 rounded border border-[#E2E8F0] text-sm"
+                  className="w-full p-3 rounded-xl border border-slate-200 bg-white text-sm shadow-sm"
                 />
               </label>
 
               {confirmError && (
-                <p role="alert" className="text-xs text-[#B91C1C] font-medium">{confirmError}</p>
+                <p role="alert" className="text-xs text-[#B91C1C] font-semibold">
+                  {confirmError}
+                </p>
               )}
 
               <div className="flex flex-col sm:flex-row gap-3">
-                <button
-                  type="button"
+                <LiquidMetalButton
+                  variant="emerald"
+                  size="md"
                   disabled={confirmMutation.isPending}
                   onClick={() => confirmMutation.mutate("fixed")}
-                  className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
+                  className="flex-1"
                 >
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                   <span>Fixed</span>
-                </button>
+                </LiquidMetalButton>
                 <button
                   type="button"
                   disabled={confirmMutation.isPending}
                   onClick={() => confirmMutation.mutate("not_fixed")}
-                  className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-[#B91C1C] text-white text-sm font-semibold hover:bg-red-800 disabled:opacity-50"
+                  className="min-h-[46px] flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#B91C1C] hover:bg-red-800 text-white text-sm font-bold disabled:opacity-50 transition-colors"
                 >
                   <XCircle className="w-4 h-4" aria-hidden="true" />
                   <span>Still not fixed</span>
                 </button>
               </div>
-            </section>
+            </TextureCard>
           )}
 
-          <section className="bg-white border border-[#E2E8F0] rounded p-5 space-y-3">
-            <h3 className="text-base font-bold text-[#0B2A5B]">Timeline</h3>
-            <ol className="space-y-2.5">
+          <TextureCard spotlight={false} innerClassName="p-5 sm:p-6 space-y-3">
+            <h3 className="text-base font-extrabold text-[#07122b]">Timeline</h3>
+            <ol className="space-y-3">
               {data.events.map((ev) => (
-                <li key={ev.id} className="border-l-2 border-[#1D4ED8] pl-3 text-sm">
-                  <div className="text-xs text-[#64748B]">
-                    {formatIST(ev.created_at)} · {ev.actor}
+                <li key={ev.id} className="border-l-2 border-[#1D4ED8] pl-3.5 text-sm">
+                  <div className="text-xs text-slate-500 font-medium">
+                    {formatIST(ev.created_at)} · <span className="font-mono">{ev.actor}</span>
                   </div>
-                  <div>{ev.note}</div>
+                  <div className="text-slate-800 mt-0.5">{ev.note}</div>
                 </li>
               ))}
             </ol>
-          </section>
+          </TextureCard>
         </div>
       )}
     </div>

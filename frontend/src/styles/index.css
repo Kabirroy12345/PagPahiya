@@ -2,6 +2,10 @@
 @import "@fontsource/inter/500.css";
 @import "@fontsource/inter/600.css";
 @import "@fontsource/inter/700.css";
+@import "@fontsource/plus-jakarta-sans/600.css";
+@import "@fontsource/plus-jakarta-sans/700.css";
+@import "@fontsource/plus-jakarta-sans/800.css";
+@import "@fontsource/dancing-script/700.css";
 @import "leaflet/dist/leaflet.css";
 @import "leaflet.markercluster/dist/MarkerCluster.css";
 @import "leaflet.markercluster/dist/MarkerCluster.Default.css";
@@ -11,10 +15,35 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --pp-navy: #07122b;
+    --pp-cobalt: #2563eb;
+    --pp-amber: #f59e0b;
+    --pp-emerald: #10b981;
+    --pp-crimson: #dc2626;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     font-family: "Inter", system-ui, -apple-system, sans-serif;
-    background-color: #F8FAFC;
-    color: #1E293B;
+    background-color: #f3f6fc;
+    background-image:
+      radial-gradient(circle at 12% 0%, rgba(37, 99, 235, 0.08) 0%, transparent 40%),
+      radial-gradient(circle at 88% 8%, rgba(245, 158, 11, 0.07) 0%, transparent 36%),
+      radial-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 24px 24px;
+    background-attachment: fixed;
+    color: #0f172a;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+    letter-spacing: -0.024em;
   }
 
   button:focus-visible,
@@ -22,12 +51,182 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #1D4ED8;
+    outline: 2px solid #2563eb;
     outline-offset: 2px;
   }
+
+  /* Subtle cohesive elevation for remaining standard sections across Staff/Admin/Report pages */
+  main section.bg-white {
+    border-radius: 1rem;
+    box-shadow: 0 10px 28px -18px rgba(11, 42, 91, 0.18);
+  }
+}
+
+/* Metal FX animated liquid-chrome ring rotation */
+@keyframes pp-metal-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+/* Componentry border beam sweep */
+@keyframes pp-beam-sweep {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+/* Ali Imam / VMS horizontal highway ticker */
+@keyframes pp-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+/* Cult UI subtle pulse glow */
+@keyframes pp-dot-pulse {
+  0%, 100% {
+    opacity: 0.22;
+    transform: scale(0.82);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.pp-metal-conic {
+  animation: pp-metal-spin 4.5s linear infinite;
+}
+
+.pp-beam-gradient {
+  background-size: 260% 260%;
+  animation: pp-beam-sweep 6s ease infinite;
+}
+
+.pp-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: pp-marquee 26s linear infinite;
+}
+
+.pp-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+/* Cult UI machined micro-dot texture surface */
+.pp-texture-surface {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.055) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+
+.pp-texture-dark {
+  background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+/* Dot-matrix LED grid background */
+.pp-led-matrix-bg {
+  background-color: #050a16;
+  background-image: radial-gradient(rgba(245, 158, 11, 0.14) 1px, transparent 1px);
+  background-size: 8px 8px;
+}
+
+/* Weathered dark asphalt + glowing yellow zebra crossing footer road strip */
+.pp-asphalt-road {
+  background-color: #0c1017;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 0),
+    radial-gradient(rgba(250, 204, 21, 0.04) 1px, transparent 0),
+    linear-gradient(180deg, #111722 0%, #090d14 100%);
+  background-size: 16px 16px, 23px 23px, 100% 100%;
+  background-position: 0 0, 7px 11px, 0 0;
+}
+
+.pp-zebra-crosswalk {
+  background-image: repeating-linear-gradient(
+    -58deg,
+    rgba(250, 204, 21, 0.92) 0px,
+    rgba(234, 179, 8, 0.88) 30px,
+    rgba(250, 204, 21, 0.78) 38px,
+    transparent 38px,
+    transparent 74px
+  );
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.82) 70%, rgba(0, 0, 0, 0.5) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.82) 70%, rgba(0, 0, 0, 0.5) 100%);
+}
+
+/* Liquid Glass surface (Ali Imam / StyleUI) */
+.pp-liquid-glass {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(248, 250, 252, 0.72) 100%
+  );
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.9) inset,
+    0 12px 32px -12px rgba(11, 42, 91, 0.12),
+    0 2px 6px -1px rgba(15, 23, 42, 0.05);
+}
+
+.pp-liquid-glass-dark {
+  background: linear-gradient(
+    145deg,
+    rgba(13, 24, 49, 0.92) 0%,
+    rgba(6, 12, 28, 0.96) 100%
+  );
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.14) inset,
+    0 24px 60px -18px rgba(2, 6, 23, 0.65);
+}
+
+/* Leaflet overrides so map corners match modern glass cards */
+.leaflet-container {
+  border-radius: 0.875rem;
+  font-family: "Inter", system-ui, sans-serif;
 }
 
 .pp-marker-icon {
   background: transparent;
   border: none;
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(37, 99, 235, 0.48);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-metal-conic,
+  .pp-beam-gradient,
+  .pp-marquee-track {
+    animation: none !important;
+  }
 }

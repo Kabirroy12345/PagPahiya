@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import device_rate_limit_key, ip_rate_limit_key, limiter, require_staff
-from app.api.serializers import serialize_case_summary
+from app.api.serializers import serialize_case_summaries, serialize_case_summary
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.models import Agency, Case, Place, Roadwork, User
@@ -81,6 +81,7 @@ def list_school_zones(db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
                         overdue_count += 1
 
         nearby.sort(key=lambda item: item[1])
+        serialized_nearby = serialize_case_summaries(db, [c for c, _ in nearby])
         result.append(
             {
                 "id": s.id,
@@ -91,8 +92,8 @@ def list_school_zones(db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
                 "overdue_count": overdue_count,
                 "fixed_count": fixed_count,
                 "cases": [
-                    {**serialize_case_summary(db, c).model_dump(), "distance_m": round(d, 1)}
-                    for c, d in nearby
+                    {**summary.model_dump(), "distance_m": round(d, 1)}
+                    for summary, (_, d) in zip(serialized_nearby, nearby)
                 ],
             }
         )
@@ -158,12 +159,24 @@ def check_walk_route(
                 }
             )
 
+    route_length_m = 0.0
+    for i in range(len(body.route) - 1):
+        a, b = body.route[i], body.route[i + 1]
+        route_length_m += haversine_m(a[0], a[1], b[0], b[1])
+
+    band_penalty = {"high": 25, "medium": 12, "low": 5}
+    penalty = sum(band_penalty.get(c.priority_band, 5) for c, _ in matched_cases) + 15 * len(matched_works)
+    safety_score = max(0, min(100, 100 - penalty))
+
+    serialized_hazards = serialize_case_summaries(db, [c for c, _ in matched_cases])
     return {
         "hazards": [
-            {**serialize_case_summary(db, c).model_dump(), "distance_m": round(d, 1)}
-            for c, d in matched_cases
+            {**summary.model_dump(), "distance_m": round(d, 1)}
+            for summary, (_, d) in zip(serialized_hazards, matched_cases)
         ],
         "roadworks": matched_works,
+        "route_length_m": round(route_length_m, 1),
+        "safety_score": safety_score,
         "disclaimer": "No reports here does not mean checked. Always watch for unreported hazards.",
     }
 
@@ -361,11 +374,12 @@ def get_committee_report(
     cases = q.order_by(Case.priority_score.desc()).all()
     now = datetime.now(timezone.utc)
 
+    serialized_all = serialize_case_summaries(db, cases)
     overdue_cases = []
     high_pedestrian_cases = []
-    for c in cases:
+    for c, summary_obj in zip(cases, serialized_all):
         is_overdue = bool(c.due_at and now > _ensure_utc(c.due_at))
-        summary = serialize_case_summary(db, c).model_dump()
+        summary = summary_obj.model_dump()
         if is_overdue:
             overdue_cases.append(summary)
         if c.priority_band == "high" and c.category in PEDESTRIAN_CATEGORIES:

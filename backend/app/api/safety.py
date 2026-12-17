@@ -244,16 +244,6 @@ def get_video_frame(
     if not video:
         raise AppError("NOT_FOUND", "Video not found.", status_code=404)
     _find_case_for_staff(db, video.case_id, user)
-
-    try:
-        import cv2  # noqa: F401
-        import ultralytics  # noqa: F401
-    except ImportError as exc:
-        raise AppError(
-            "ML_NOT_INSTALLED",
-            "ML components not installed. Install backend/requirements-ml.txt to process safety videos.",
-            status_code=503,
-        ) from exc
     path = resolve_upload_file(video.frame_path)
     return FileResponse(path, media_type="image/jpeg")
 

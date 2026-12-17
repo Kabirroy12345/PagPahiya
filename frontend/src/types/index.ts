@@ -354,6 +354,8 @@ export interface WalkCheckResult {
     lng: number;
     distance_m: number;
   }>;
+  route_length_m?: number;
+  safety_score?: number;
   disclaimer: string;
 }
 
@@ -385,4 +387,25 @@ export interface CommitteeReportData {
   scope: string;
   overdue_cases: CaseSummary[];
   high_priority_pedestrian_cases: CaseSummary[];
+}
+
+export interface ChatAction {
+  label: string;
+  to: string;
+}
+
+export interface ChatCaseRef {
+  public_id: string;
+  title: string;
+  status: CaseStatus;
+  priority_band: PriorityBand;
+  priority_score: number;
+}
+
+export interface ChatResponse {
+  reply: string;
+  lang: "en" | "hi";
+  cases: ChatCaseRef[];
+  actions: ChatAction[];
+  suggestions: string[];
 }

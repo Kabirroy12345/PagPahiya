@@ -3,7 +3,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse
-from sqlalchemy import desc
+from sqlalchemy import desc, or_
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -16,7 +16,7 @@ from app.api.deps import (
 from app.api.serializers import (
     build_public_safety_summary,
     serialize_case_detail,
-    serialize_case_summary,
+    serialize_case_summaries,
     serialize_event,
     serialize_photo,
 )
@@ -121,6 +121,7 @@ def list_cases(
     status: Optional[str] = Query(default=None),
     category: Optional[str] = Query(default=None),
     band: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None, max_length=120, description="Search public_id, title, or landmark"),
     bbox: Optional[str] = Query(default=None, description="minLng,minLat,maxLng,maxLat"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=200),
@@ -133,6 +134,15 @@ def list_cases(
         query = query.filter(Case.category == category)
     if band:
         query = query.filter(Case.priority_band == band)
+    if q and q.strip():
+        term = f"%{q.strip()}%"
+        query = query.filter(
+            or_(
+                Case.public_id.ilike(term),
+                Case.title.ilike(term),
+                Case.address_note.ilike(term),
+            )
+        )
     if bbox:
         try:
             parts = [float(p.strip()) for p in bbox.split(",")]
@@ -159,7 +169,7 @@ def list_cases(
         .all()
     )
     return CaseListResponse(
-        items=[serialize_case_summary(db, c) for c in items],
+        items=serialize_case_summaries(db, items),
         total=total,
         page=page,
         page_size=page_size,

@@ -1,14 +1,18 @@
-import { AlertCircle, Inbox, Loader2 } from "lucide-react";
+import { AlertCircle, Inbox, RefreshCw } from "lucide-react";
+import { DotMatrixLoader } from "./ui/DotMatrix";
+import { TextureCard } from "./ui/TextureCard";
 
 export function LoadingState({ message = "Loading..." }: { message?: string }) {
   return (
-    <div
-      role="status"
-      className="bg-white border border-[#E2E8F0] rounded p-8 flex flex-col items-center justify-center text-center gap-3"
-    >
-      <Loader2 className="w-6 h-6 animate-spin text-[#1D4ED8]" aria-hidden="true" />
-      <p className="text-sm text-[#64748B]">{message}</p>
-    </div>
+    <TextureCard spotlight={false} innerClassName="p-8">
+      <div
+        role="status"
+        className="flex flex-col items-center justify-center text-center gap-3.5"
+      >
+        <DotMatrixLoader pattern="radar-arc" tone="amber" size={5} />
+        <p className="text-sm font-medium text-slate-600">{message}</p>
+      </div>
+    </TextureCard>
   );
 }
 
@@ -22,12 +26,16 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="bg-white border border-[#E2E8F0] rounded p-8 flex flex-col items-center justify-center text-center gap-2">
-      <Inbox className="w-8 h-8 text-[#64748B]" aria-hidden="true" />
-      <h3 className="text-base font-semibold text-[#0B2A5B]">{title}</h3>
-      <p className="text-sm text-[#64748B] max-w-md">{description}</p>
-      {action && <div className="mt-2">{action}</div>}
-    </div>
+    <TextureCard spotlight={false} innerClassName="p-8">
+      <div className="flex flex-col items-center justify-center text-center gap-2.5">
+        <div className="h-12 w-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center shadow-inner">
+          <Inbox className="w-6 h-6 text-slate-500" aria-hidden="true" />
+        </div>
+        <h3 className="text-base font-bold text-[#0B2A5B]">{title}</h3>
+        <p className="text-sm text-slate-500 max-w-md">{description}</p>
+        {action && <div className="mt-2">{action}</div>}
+      </div>
+    </TextureCard>
   );
 }
 
@@ -41,22 +49,25 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="bg-red-50 border border-red-200 rounded p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+      className="rounded-2xl bg-gradient-to-r from-red-50 via-rose-50/90 to-white border border-red-200/90 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
     >
       <div className="flex items-start gap-3">
-        <AlertCircle className="w-5 h-5 text-[#B91C1C] shrink-0 mt-0.5" aria-hidden="true" />
+        <div className="h-9 w-9 rounded-xl bg-red-100 border border-red-200 flex items-center justify-center shrink-0">
+          <AlertCircle className="w-5 h-5 text-[#B91C1C]" aria-hidden="true" />
+        </div>
         <div>
-          <h3 className="text-sm font-semibold text-[#B91C1C]">Unable to load data</h3>
-          <p className="text-sm text-[#1E293B] mt-0.5">{message}</p>
+          <h3 className="text-sm font-bold text-[#B91C1C]">Unable to load data</h3>
+          <p className="text-sm text-slate-700 mt-0.5">{message}</p>
         </div>
       </div>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="min-h-[44px] px-4 py-2 rounded bg-white border border-red-300 text-sm font-medium text-[#B91C1C] hover:bg-red-100 shrink-0"
+          className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white border border-red-300 text-sm font-semibold text-[#B91C1C] hover:bg-red-50 shadow-sm transition-colors shrink-0"
         >
-          Retry
+          <RefreshCw className="w-4 h-4" aria-hidden="true" />
+          <span>Retry</span>
         </button>
       )}
     </div>

@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.middleware import SlowAPIMiddleware
 
-from app.api import admin, features, public, safety, staff
+from app.api import admin, assistant, features, public, safety, staff
 from app.api.deps import limiter
 from app.core.config import settings
 from app.core.database import SessionLocal
@@ -87,6 +87,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=()")
+    return response
+
 register_error_handlers(app)
 
 app.include_router(public.router, prefix="/api")
@@ -94,6 +104,7 @@ app.include_router(staff.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
 app.include_router(safety.router, prefix="/api")
 app.include_router(features.router, prefix="/api")
+app.include_router(assistant.router, prefix="/api")
 
 
 @app.get("/health")

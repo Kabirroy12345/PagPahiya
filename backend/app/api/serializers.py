@@ -1,7 +1,8 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional, Sequence
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.models import Case, CaseEvent, Photo, Support
+from app.models import Agency, Case, CaseEvent, Photo, Support
 from app.schemas import (
     CaseDetailOut,
     CaseEventOut,
@@ -41,8 +42,22 @@ def serialize_event(ev: CaseEvent) -> CaseEventOut:
     )
 
 
-def serialize_case_summary(db: Session, case: Case) -> CaseSummaryOut:
-    supporters_count = db.query(Support).filter(Support.case_id == case.id).count()
+_UNSET = object()
+
+
+def serialize_case_summary(
+    db: Session,
+    case: Case,
+    supporters_count: Optional[int] = None,
+    agency_name: Any = _UNSET,
+) -> CaseSummaryOut:
+    if supporters_count is None:
+        supporters_count = db.query(Support).filter(Support.case_id == case.id).count()
+    resolved_agency_name = (
+        (case.agency.name if case.agency else None)
+        if agency_name is _UNSET
+        else agency_name
+    )
     return CaseSummaryOut(
         id=case.id,
         public_id=case.public_id,
@@ -55,7 +70,7 @@ def serialize_case_summary(db: Session, case: Case) -> CaseSummaryOut:
         priority_score=case.priority_score,
         priority_band=case.priority_band,
         agency_id=case.agency_id,
-        agency_name=case.agency.name if case.agency else None,
+        agency_name=resolved_agency_name,
         due_at=case.due_at,
         escalation_level=case.escalation_level,
         supporters_count=supporters_count,
@@ -65,6 +80,38 @@ def serialize_case_summary(db: Session, case: Case) -> CaseSummaryOut:
         safety_proof_verdict=case.safety_proof_verdict,
         created_at=case.created_at,
     )
+
+
+def serialize_case_summaries(db: Session, cases: Sequence[Case]) -> List[CaseSummaryOut]:
+    """Batch-serialize Case summaries with O(1) queries instead of N+1 support/agency lookups."""
+    if not cases:
+        return []
+    case_ids = [c.id for c in cases]
+    support_rows = (
+        db.query(Support.case_id, func.count(Support.id))
+        .filter(Support.case_id.in_(case_ids))
+        .group_by(Support.case_id)
+        .all()
+    )
+    support_map: Dict[str, int] = {cid: int(cnt) for cid, cnt in support_rows}
+
+    agency_ids = {c.agency_id for c in cases if c.agency_id}
+    agency_map: Dict[str, str] = {}
+    if agency_ids:
+        for ag_id, ag_name in (
+            db.query(Agency.id, Agency.name).filter(Agency.id.in_(agency_ids)).all()
+        ):
+            agency_map[ag_id] = ag_name
+
+    return [
+        serialize_case_summary(
+            db,
+            c,
+            supporters_count=support_map.get(c.id, 0),
+            agency_name=agency_map.get(c.agency_id) if c.agency_id else None,
+        )
+        for c in cases
+    ]
 
 
 def build_public_safety_summary(db: Session, case: Case) -> Optional[PublicSafetySummaryOut]:

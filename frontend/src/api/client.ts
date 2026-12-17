@@ -1,10 +1,11 @@
-import { getOrCreateDeviceId, getStaffToken } from "../lib/device";
+import { getOrCreateDeviceId, getStaffToken, setStaffToken } from "../lib/device";
 import type {
   AdminPhoto,
   Agency,
   BlurBox,
   CaseDetail,
   CaseSummary,
+  ChatResponse,
   CommitteeReportData,
   MetaResponse,
   NearbyCase,
@@ -56,6 +57,9 @@ async function request<T>(
 
   const res = await fetch(`/api${path}`, { ...rest, headers });
   if (!res.ok) {
+    if (res.status === 401 && auth) {
+      setStaffToken(null);
+    }
     let code = "HTTP_ERROR";
     let message = `Request failed (${res.status})`;
     let fields: Record<string, string> = {};
@@ -77,11 +81,14 @@ async function request<T>(
 export const api = {
   getMeta: () => request<MetaResponse>("/meta"),
   getStats: () => request<PublicStats>("/stats/public"),
-  listCases: (params: { status?: string; category?: string; band?: string; page?: number; page_size?: number } = {}) => {
+  listCases: (
+    params: { status?: string; category?: string; band?: string; q?: string; page?: number; page_size?: number } = {}
+  ) => {
     const qs = new URLSearchParams();
     if (params.status) qs.set("status", params.status);
     if (params.category) qs.set("category", params.category);
     if (params.band) qs.set("band", params.band);
+    if (params.q && params.q.trim()) qs.set("q", params.q.trim());
     if (params.page) qs.set("page", String(params.page));
     if (params.page_size) qs.set("page_size", String(params.page_size));
     const q = qs.toString();
@@ -268,4 +275,10 @@ export const api = {
     }),
   getCommitteeReport: () =>
     request<CommitteeReportData>("/staff/committee-report", { auth: true }),
+  assistantChat: (message: string, lang: "en" | "hi" = "en") =>
+    request<ChatResponse>("/assistant/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, lang }),
+    }),
 };

@@ -1,8 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Navigation, Play, Volume2, VolumeX } from "lucide-react";
+import { motion } from "framer-motion";
+import { Navigation, Play, ShieldCheck, Square, Volume2, VolumeX } from "lucide-react";
 import { api } from "../api/client";
 import { CATEGORY_LABEL } from "../lib/format";
+import { useI18n } from "../lib/i18n";
+import { RideRadarMap } from "../components/CaseMap";
+import { ShaderLinesCanvas } from "../components/ui/ShaderLinesCanvas";
+import { DotMatrixLoader } from "../components/ui/DotMatrix";
+import { LiquidMetalButton } from "../components/ui/LiquidMetal";
+import { TextureCard } from "../components/ui/TextureCard";
+import { SpringSwitch } from "../components/ui/WatermelonControls";
+import { HelmetMandatorySign, PageHeading } from "../components/ui/RoadSafetySymbols";
+import { useToast } from "../components/ui/Toast";
+import { celebrateSafety } from "../lib/utils";
 
 function haversineM(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371000;
@@ -33,23 +44,20 @@ function isAfterSunsetIST(): boolean {
   return hour >= 18 || hour < 6;
 }
 
-const DEMO_ROUTE: Array<[number, number]> = [
-  [22.7190, 75.8577],
-  [22.7196, 75.8577],
-  [22.7204, 75.8566],
-  [22.7181, 75.8604],
-  [22.7161, 75.8551],
-  [22.7146, 75.8621],
-];
-
 export function RidePage() {
+  const { lang, t, formatRiderAlert } = useI18n();
+  const { toast } = useToast();
+
   const [riderHelmet, setRiderHelmet] = useState(false);
   const [pillionChecked, setPillionChecked] = useState(false);
   const [active, setActive] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [lastAlert, setLastAlert] = useState<string>("Ready. Press Start Ride or Simulate Ride.");
+  const [lastAlert, setLastAlert] = useState<string>(
+    "Ready. Complete helmet check, then start Live GPS or Simulate Route."
+  );
   const [currentPos, setCurrentPos] = useState<[number, number] | null>(null);
+  const [nearestDistM, setNearestDistM] = useState<number | null>(null);
 
   const spokenIdsRef = useRef<Set<string>>(new Set());
   const prevPosRef = useRef<[number, number] | null>(null);
@@ -57,6 +65,7 @@ export function RidePage() {
   const simTimerRef = useRef<number | null>(null);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
+  const { data: meta } = useQuery({ queryKey: ["meta"], queryFn: api.getMeta });
   const { data: casesData } = useQuery({
     queryKey: ["ride-cases"],
     queryFn: () => api.listCases({ page_size: 200 }),
@@ -66,16 +75,51 @@ export function RidePage() {
     queryFn: () => api.getRoadworks(true),
   });
 
-  const openCases = (casesData?.items || []).filter(
-    (c) => c.status !== "verified_closed" && c.status !== "rejected"
+  const openCases = useMemo(
+    () =>
+      (casesData?.items || []).filter(
+        (c) => c.status !== "verified_closed" && c.status !== "rejected"
+      ),
+    [casesData]
   );
+
+  // Build simulation waypoints dynamically from live open ward cases (zero hardcoded route coordinates)
+  const dynamicSimRoute = useMemo<Array<[number, number]>>(() => {
+    const center: [number, number] = meta
+      ? [meta.map_center.lat, meta.map_center.lng]
+      : [22.7196, 75.8577];
+    if (openCases.length === 0) {
+      return [center];
+    }
+    const targets = openCases.slice(0, 5);
+    const pts: Array<[number, number]> = [center];
+    for (const c of targets) {
+      // Approach point ~90m south of hazard, then pass through hazard zone
+      pts.push([Number((c.lat - 0.0008).toFixed(6)), Number(c.lng.toFixed(6))]);
+      pts.push([c.lat, c.lng]);
+    }
+    return pts;
+  }, [meta, openCases]);
+
+  const checklistDone = riderHelmet && pillionChecked;
+  const celebratedChecklistRef = useRef(false);
+
+  useEffect(() => {
+    if (checklistDone && !celebratedChecklistRef.current) {
+      celebratedChecklistRef.current = true;
+      celebrateSafety("HELMET ON!");
+    } else if (!checklistDone) {
+      celebratedChecklistRef.current = false;
+    }
+  }, [checklistDone]);
 
   const speak = (text: string) => {
     setLastAlert(text);
     if (!muted && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.rate = 1.05;
+      u.lang = lang === "hi" ? "hi-IN" : "en-IN";
+      u.rate = 1.04;
       window.speechSynthesis.speak(u);
     }
   };
@@ -93,11 +137,13 @@ export function RidePage() {
 
     const darkTime = isAfterSunsetIST();
 
-    // Check open cases within 150 m ahead
+    // Compute closest open hazard distance for live HUD meter
+    let closest = Infinity;
     const candidates: Array<{ key: string; msg: string; score: number }> = [];
     for (const c of openCases) {
-      if (spokenIdsRef.current.has(c.public_id)) continue;
       const dist = haversineM(lat, lng, c.lat, c.lng);
+      if (dist < closest) closest = dist;
+      if (spokenIdsRef.current.has(c.public_id)) continue;
       if (dist > 150) continue;
       if (effHeading !== null) {
         const b = bearingDeg(lat, lng, c.lat, c.lng);
@@ -107,26 +153,41 @@ export function RidePage() {
       const isDarkBoost = darkTime && c.category === "poor_lighting";
       const priority = c.priority_score + (isDarkBoost ? 40 : 0);
       const catLabel = CATEGORY_LABEL[c.category] || c.category;
-      const prefix = isDarkBoost ? "Dark spot ahead" : `${catLabel} ahead`;
       candidates.push({
         key: c.public_id,
-        msg: `${prefix}, ${Math.round(dist)} meters: ${c.title}`,
+        msg: formatRiderAlert({
+          category: c.category,
+          categoryLabel: catLabel,
+          distanceM: dist,
+          title: c.title,
+          isDarkBoost,
+        }),
         score: priority,
       });
     }
 
     for (const rw of roadworks || []) {
       const rwKey = `rw-${rw.id}`;
-      if (spokenIdsRef.current.has(rwKey)) continue;
       const dist = haversineM(lat, lng, rw.lat, rw.lng);
+      if (dist < closest) closest = dist;
+      if (spokenIdsRef.current.has(rwKey)) continue;
       if (dist <= 150) {
         candidates.push({
           key: rwKey,
-          msg: `Roadwork ahead, ${Math.round(dist)} meters: ${rw.title}`,
+          msg: formatRiderAlert({
+            category: "roadwork",
+            categoryLabel: "Roadwork",
+            distanceM: dist,
+            title: rw.title,
+            isDarkBoost: false,
+            isRoadwork: true,
+          }),
           score: 90,
         });
       }
     }
+
+    setNearestDistM(Number.isFinite(closest) ? Math.round(closest) : null);
 
     if (candidates.length > 0) {
       candidates.sort((a, b) => b.score - a.score);
@@ -169,7 +230,8 @@ export function RidePage() {
 
   const startLiveRide = async () => {
     if (!navigator.geolocation) {
-      setLastAlert("GPS is unavailable on this browser. Try Simulate Ride.");
+      setLastAlert("GPS is unavailable on this browser. Try Simulate Route.");
+      toast("GPS unavailable on this browser.", "error");
       return;
     }
     spokenIdsRef.current.clear();
@@ -177,7 +239,11 @@ export function RidePage() {
     setActive(true);
     setSimulating(false);
     await requestWakeLock();
-    speak("Ride mode started. Watching for hazards within 150 meters.");
+    speak(
+      lang === "hi"
+        ? "राइड मोड शुरू हो गया है। आगे 150 मीटर के खतरों की निगरानी चालू है।"
+        : "Ride mode started. Watching for hazards within 150 meters."
+    );
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => evaluatePosition(pos.coords.latitude, pos.coords.longitude, pos.coords.heading),
       () => setLastAlert("Waiting for GPS signal..."),
@@ -192,117 +258,193 @@ export function RidePage() {
     setSimulating(true);
     await requestWakeLock();
     let idx = 0;
-    evaluatePosition(DEMO_ROUTE[0][0], DEMO_ROUTE[0][1], null);
+    const route = dynamicSimRoute;
+    evaluatePosition(route[0][0], route[0][1], null);
     simTimerRef.current = window.setInterval(() => {
       idx += 1;
-      if (idx >= DEMO_ROUTE.length) {
+      if (idx >= route.length) {
         stopRide();
-        setLastAlert("Demo ride simulation complete.");
+        const doneMsg =
+          lang === "hi"
+            ? "राइड सिमुलेशन सुरक्षित रूप से पूरा हुआ।"
+            : "Simulated route complete. Safe arrival!";
+        setLastAlert(doneMsg);
+        toast(doneMsg, "success");
+        celebrateSafety("SAFE RIDE!");
         return;
       }
-      const [lat, lng] = DEMO_ROUTE[idx];
+      const [lat, lng] = route[idx];
       evaluatePosition(lat, lng, null);
-    }, 2500);
+    }, 2200);
   };
 
-  const checklistDone = riderHelmet && pillionChecked;
+  const mapCenter: [number, number] = meta
+    ? [meta.map_center.lat, meta.map_center.lng]
+    : [22.7196, 75.8577];
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[#0B2A5B]">Ride Mode</h1>
-        <p className="text-sm text-[#64748B]">
-          Spoken warnings ~150 m ahead of open hazards and roadworks. No location history is stored.
-        </p>
-      </div>
+    <div className="max-w-4xl mx-auto px-4 py-6 sm:py-8 space-y-6">
+      <PageHeading
+        eyebrow={`RIDER CO-PILOT · 150 M VOICE RADAR (${lang === "hi" ? "हिंदी" : "EN"})`}
+        title={t("ride.title")}
+        subtitle={t("ride.subtitle")}
+        symbol={<HelmetMandatorySign className="w-8 h-8" />}
+      />
 
-      {/* Helmet reminder (self-declared) */}
+      {/* Watermelon UI Tactile Helmet Checklist */}
       {!active && (
-        <section className="bg-white border border-[#E2E8F0] rounded p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-[#0B2A5B]">Helmet Safety Checklist</h2>
-            <span className="text-xs text-[#64748B]">Self-declared checklist (not AI detection)</span>
+        <TextureCard accent={checklistDone ? "emerald" : "amber"} beam={checklistDone}>
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-[#07122b] flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                <span>{t("ride.helmetTitle")}</span>
+              </h2>
+              <span className="text-xs font-medium text-slate-500">
+                Self-declared checklist (not AI detection)
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-xl bg-slate-50/90 border border-slate-200/80 px-4 py-2.5">
+                <SpringSwitch
+                  checked={riderHelmet}
+                  onChange={setRiderHelmet}
+                  label="Rider helmet strapped"
+                  description="Chin strap fastened securely"
+                />
+              </div>
+              <div className="rounded-xl bg-slate-50/90 border border-slate-200/80 px-4 py-2.5">
+                <SpringSwitch
+                  checked={pillionChecked}
+                  onChange={setPillionChecked}
+                  label="Pillion helmet checked"
+                  description="Confirmed for passenger (if any)"
+                />
+              </div>
+            </div>
           </div>
-          <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm">
-            <input
-              type="checkbox"
-              checked={riderHelmet}
-              onChange={(e) => setRiderHelmet(e.target.checked)}
-              className="w-5 h-5"
-            />
-            <span>Rider helmet strapped securely</span>
-          </label>
-          <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm">
-            <input
-              type="checkbox"
-              checked={pillionChecked}
-              onChange={(e) => setPillionChecked(e.target.checked)}
-              className="w-5 h-5"
-            />
-            <span>Pillion rider (if any) is wearing a helmet</span>
-          </label>
-        </section>
+        </TextureCard>
       )}
 
-      {/* Main status screen */}
-      <section className="bg-[#0B2A5B] text-white rounded p-6 space-y-5">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-wide text-blue-200">
-            {simulating ? "Simulated Demo Ride (Indore)" : active ? "Live GPS Active" : "Standby"}
-          </span>
-          <button
-            type="button"
-            onClick={() => setMuted((m) => !m)}
-            className="min-h-[44px] min-w-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded bg-white/10 hover:bg-white/20 text-xs font-semibold"
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            <span>{muted ? "Muted" : "Voice On"}</span>
-          </button>
-        </div>
+      {/* Obsidian Cockpit HUD + Live Moving 150m Radar Map */}
+      <motion.section
+        layout
+        className="pp-liquid-glass-dark relative overflow-hidden rounded-3xl border border-white/15 p-5 sm:p-7 text-white space-y-5"
+      >
+        <ShaderLinesCanvas className={active ? "opacity-90" : "opacity-45"} />
 
-        <div className="text-xl sm:text-2xl font-bold leading-snug min-h-[72px]">
-          {lastAlert}
-        </div>
+        <div className="relative z-10 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <DotMatrixLoader
+                pattern={active ? "radar-arc" : "pulse-ladder"}
+                tone={active ? "emerald" : "amber"}
+                size={4}
+              />
+              <div>
+                <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-slate-400">
+                  Telemetry Mode
+                </div>
+                <div className="text-xs font-bold uppercase tracking-wider text-sky-300">
+                  {simulating
+                    ? "Simulated Route Active"
+                    : active
+                      ? "Live GPS Radar Active"
+                      : `Standby · ${openCases.length} Hazards Loaded`}
+                </div>
+              </div>
+            </div>
 
-        {currentPos && (
-          <div className="text-xs text-blue-200">
-            Position: {currentPos[0].toFixed(5)}, {currentPos[1].toFixed(5)}
+            <div className="flex items-center gap-2">
+              {nearestDistM !== null && (
+                <span
+                  className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold border ${
+                    nearestDistM <= 150
+                      ? "bg-red-500/20 border-red-400/50 text-red-200 animate-pulse"
+                      : "bg-white/10 border-white/15 text-sky-200"
+                  }`}
+                >
+                  Nearest: {nearestDistM} m
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setMuted((m) => !m)}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold transition-colors"
+              >
+                {muted ? (
+                  <VolumeX className="w-4 h-4 text-red-300" />
+                ) : (
+                  <Volume2 className="w-4 h-4 text-emerald-300" />
+                )}
+                <span>{muted ? "Muted" : "Voice On"}</span>
+              </button>
+            </div>
           </div>
-        )}
 
-        <div className="flex flex-col sm:flex-row gap-3">
-          {!active ? (
-            <>
-              <button
-                type="button"
-                disabled={!checklistDone}
-                onClick={startLiveRide}
-                className="min-h-[52px] flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded bg-[#1D4ED8] text-white font-bold text-base disabled:opacity-40"
-              >
-                <Navigation className="w-5 h-5" />
-                <span>Start Ride</span>
-              </button>
-              <button
-                type="button"
-                disabled={!checklistDone}
-                onClick={startSimulatedRide}
-                className="min-h-[52px] flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded bg-white text-[#0B2A5B] font-bold text-base disabled:opacity-40"
-              >
-                <Play className="w-5 h-5" />
-                <span>Simulate Ride</span>
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={stopRide}
-              className="min-h-[52px] w-full rounded bg-[#B91C1C] text-white font-bold text-base"
-            >
-              Stop Ride
-            </button>
+          {/* Live Moving 150m Radar Map */}
+          <RideRadarMap
+            riderPos={currentPos}
+            routeTrail={simulating ? dynamicSimRoute : []}
+            cases={openCases}
+            roadworks={roadworks || []}
+            center={mapCenter}
+          />
+
+          {/* LED Alert Readout */}
+          <div className="pp-led-matrix-bg rounded-2xl border border-slate-700/80 p-4 sm:p-5 min-h-[84px] flex items-center justify-between gap-4">
+            <div className="text-base sm:text-xl font-bold leading-snug text-amber-200 font-mono">
+              {lastAlert}
+            </div>
+          </div>
+
+          {currentPos && (
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/15 px-3.5 py-1 text-xs font-mono text-sky-200">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>
+                GPS {currentPos[0].toFixed(5)}, {currentPos[1].toFixed(5)}
+              </span>
+            </div>
           )}
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            {!active ? (
+              <>
+                <LiquidMetalButton
+                  variant="cobalt"
+                  size="lg"
+                  disabled={!checklistDone}
+                  onClick={startLiveRide}
+                  className="flex-1"
+                >
+                  <Navigation className="w-5 h-5" />
+                  <span>{t("ride.startLive")}</span>
+                </LiquidMetalButton>
+                <button
+                  type="button"
+                  disabled={!checklistDone}
+                  onClick={startSimulatedRide}
+                  className="min-h-[52px] flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-base disabled:opacity-40 transition-colors shadow-lg"
+                >
+                  <Play className="w-5 h-5" />
+                  <span>{t("ride.simulate")}</span>
+                </button>
+              </>
+            ) : (
+              <LiquidMetalButton
+                variant="crimson"
+                size="lg"
+                onClick={stopRide}
+                className="w-full"
+              >
+                <Square className="w-4 h-4" />
+                <span>{t("ride.stop")}</span>
+              </LiquidMetalButton>
+            )}
+          </div>
         </div>
-      </section>
+      </motion.section>
     </div>
   );
 }

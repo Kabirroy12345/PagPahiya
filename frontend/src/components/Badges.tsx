@@ -5,41 +5,43 @@ export function PriorityBadge({ band, score }: { band: PriorityBand; score?: num
   const s = BAND_STYLE[band] || BAND_STYLE.low;
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-xs font-semibold ${s.bg} ${s.text} ${s.border}`}
+      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-bold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] ${s.bg} ${s.text} ${s.border}`}
     >
       <span aria-hidden="true">{s.shape}</span>
       <span>{s.label}</span>
-      {score !== undefined && <span className="font-normal">({Math.round(score)})</span>}
+      {score !== undefined && (
+        <span className="font-mono font-semibold opacity-85">{Math.round(score)}</span>
+      )}
     </span>
   );
 }
 
 export function StatusBadge({ status }: { status: CaseStatus }) {
-  const styles: Record<string, string> = {
-    reported: "bg-slate-100 text-slate-700 border-slate-300",
-    assigned: "bg-blue-50 text-[#1D4ED8] border-blue-200",
-    in_progress: "bg-indigo-50 text-indigo-800 border-indigo-200",
-    repair_submitted: "bg-amber-50 text-amber-800 border-amber-200",
-    repaired_still_risky: "bg-red-50 text-[#B91C1C] border-red-200",
-    not_enough_data: "bg-amber-50 text-amber-800 border-amber-200",
-    verified_closed: "bg-emerald-50 text-emerald-800 border-emerald-200",
-    reopened: "bg-red-50 text-[#B91C1C] border-red-200",
-    rejected: "bg-slate-100 text-slate-500 border-slate-300",
+  const styles: Record<string, { pill: string; dot: string }> = {
+    reported: { pill: "bg-slate-100 text-slate-700 border-slate-300/80", dot: "bg-slate-400" },
+    assigned: { pill: "bg-blue-50 text-[#1D4ED8] border-blue-200/90", dot: "bg-blue-500" },
+    in_progress: { pill: "bg-indigo-50 text-indigo-800 border-indigo-200/90", dot: "bg-indigo-500 animate-pulse" },
+    repair_submitted: { pill: "bg-amber-50 text-amber-800 border-amber-200/90", dot: "bg-amber-500" },
+    repaired_still_risky: { pill: "bg-red-50 text-[#B91C1C] border-red-200/90", dot: "bg-red-500 animate-pulse" },
+    not_enough_data: { pill: "bg-amber-50 text-amber-800 border-amber-200/90", dot: "bg-amber-500" },
+    verified_closed: { pill: "bg-emerald-50 text-emerald-800 border-emerald-200/90", dot: "bg-emerald-500" },
+    reopened: { pill: "bg-red-50 text-[#B91C1C] border-red-200/90", dot: "bg-red-500" },
+    rejected: { pill: "bg-slate-100 text-slate-500 border-slate-300/80", dot: "bg-slate-400" },
   };
+  const st = styles[status] || styles.reported;
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded border text-xs font-medium ${
-        styles[status] || styles.reported
-      }`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${st.pill}`}
     >
-      {STATUS_LABEL[status] || status}
+      <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} aria-hidden="true" />
+      <span>{STATUS_LABEL[status] || status}</span>
     </span>
   );
 }
 
 export function DemoBadge() {
   return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded border border-slate-300 bg-slate-100 text-[#64748B] text-xs font-medium">
+    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-slate-300/80 bg-slate-100/90 text-slate-600 text-[11px] font-semibold">
       Demo data
     </span>
   );
@@ -48,8 +50,9 @@ export function DemoBadge() {
 export function EscalationBadge({ level }: { level: number }) {
   if (!level || level <= 0) return null;
   return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded border border-red-200 bg-red-50 text-[#B91C1C] text-xs font-semibold">
-      Escalated L{level}
+    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-red-300/90 bg-red-50 text-[#B91C1C] text-[11px] font-bold">
+      <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-ping" aria-hidden="true" />
+      <span>Escalated L{level}</span>
     </span>
   );
 }
@@ -57,7 +60,7 @@ export function EscalationBadge({ level }: { level: number }) {
 export function AwaitingBadge({ awaiting }: { awaiting: boolean }) {
   if (!awaiting) return null;
   return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded border border-amber-200 bg-amber-50 text-amber-800 text-xs font-medium">
+    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-amber-300/90 bg-amber-50 text-amber-800 text-[11px] font-semibold">
       Awaiting confirmation
     </span>
   );
