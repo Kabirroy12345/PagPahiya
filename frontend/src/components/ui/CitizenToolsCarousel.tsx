@@ -222,10 +222,13 @@ export function CitizenToolsCarousel() {
           onClick={() => setAutoPlay((p) => !p)}
           aria-label={autoPlay ? "Pause rotation" : "Resume rotation"}
           title={autoPlay ? "Pause rotation" : "Resume rotation"}
-          className="h-10 px-3 rounded-full bg-[#07122b] hover:bg-[#133575] text-white text-[11px] font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+          className="h-10 w-10 rounded-full bg-[#07122b] hover:bg-[#133575] text-white inline-flex items-center justify-center shadow-sm transition-colors"
         >
-          {autoPlay ? <Pause className="w-3.5 h-3.5 text-amber-300" /> : <Play className="w-3.5 h-3.5 text-emerald-300" />}
-          <span>{autoPlay ? "Rotating" : "Paused"}</span>
+          {autoPlay ? (
+            <Pause className="w-4 h-4 text-amber-300" />
+          ) : (
+            <Play className="w-4 h-4 text-emerald-300 ml-0.5" />
+          )}
         </button>
 
         <button

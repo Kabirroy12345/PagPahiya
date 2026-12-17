@@ -2,11 +2,11 @@ from datetime import datetime, timedelta, timezone
 import io
 from pathlib import Path
 
-import cv2
+import pytest
+cv2 = pytest.importorskip("cv2")
 from fastapi.testclient import TestClient
 import numpy as np
 from PIL import Image
-import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 

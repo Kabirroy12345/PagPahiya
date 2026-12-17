@@ -18,8 +18,8 @@ jobs:
         run: |
           cd backend
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-      - name: Run pytest (core web app without ML extras)
+          pip install -r requirements.txt opencv-python-headless
+      - name: Run pytest (core web app + OpenCV tests)
         run: |
           cd backend
           pytest -v

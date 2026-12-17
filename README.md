@@ -14,7 +14,23 @@
 **Built by Team Safety-Wizards for the Road Safety Innovation Challenge & Hackathon 2027**  
 *Pag (पग) = Foot · Pahiya (पहिया) = Wheel*
 
+<br />
+
+<img src="docs/screenshots/01-home-command.png" alt="PagPahiya Civic Road Safety Command Home" width="100%" />
+
 </div>
+
+---
+
+## Application Screenshots
+
+| Civic Command Home & Smart-City LED Signals | 3D Rotating Citizen Tools & Zebra-Crossing Footer |
+| :---: | :---: |
+| ![Home Command](docs/screenshots/01-home-command.png) | ![3D Citizen Tools Carousel](docs/screenshots/02-citizen-tools-carousel.png) |
+| **6-Step Citizen Hazard Intake Console** | **Interactive Live Danger Map & Server Search** |
+| ![Report Console](docs/screenshots/03-report-console.png) | ![Live Danger Map](docs/screenshots/04-live-danger-map.png) |
+| **Ride Mode Voice Radar HUD (150 m Live Map)** | **Public Agency Scorecard & SLA Comparison** |
+| ![Ride Mode HUD](docs/screenshots/05-ride-mode-radar.png) | ![Public Agency Scorecard](docs/screenshots/06-agency-scorecard.png) |
 
 ---
 
