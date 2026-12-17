@@ -107,6 +107,20 @@
   }
 }
 
+/* Winding highway centerline flowing dash */
+@keyframes pp-road-dash {
+  from {
+    stroke-dashoffset: 56;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pp-road-dash-anim {
+  animation: pp-road-dash 2.2s linear infinite;
+}
+
 .pp-metal-conic {
   animation: pp-metal-spin 4.5s linear infinite;
 }

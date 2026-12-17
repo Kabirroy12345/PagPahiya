@@ -22,6 +22,7 @@ import { DotMatrixBanner } from "../components/ui/DotMatrix";
 import { AnimatedNumber, TextureCard } from "../components/ui/TextureCard";
 import { RollingText } from "../components/ui/DynamicIsland";
 import { CitizenToolsCarousel } from "../components/ui/CitizenToolsCarousel";
+import { SafetyRoadLoop } from "../components/ui/SafetyRoadLoop";
 import {
   DarkSpotLampSign,
   HelmetMandatorySign,
@@ -37,44 +38,6 @@ import {
 import { useI18n } from "../lib/i18n";
 import { CATEGORY_LABEL } from "../lib/format";
 import { celebrateSafety } from "../lib/utils";
-
-const LOOP_STEPS = [
-  {
-    num: "01",
-    title: "Spot",
-    desc: "Citizens or delivery riders pin a road hazard with GPS & photo in seconds — no login required.",
-    Symbol: WarningTriangleSign,
-    accent: "crimson" as const,
-  },
-  {
-    num: "02",
-    title: "Rank",
-    desc: "Transparent scoring weighs severity, nearby schools/markets, supporters, and unresolved age.",
-    Symbol: SchoolZoneSign,
-    accent: "amber" as const,
-  },
-  {
-    num: "03",
-    title: "Warn",
-    desc: "Two-wheeler riders hear 150 m spoken directional alerts (EN / हिंदी) and dark-spot warnings.",
-    Symbol: HelmetMandatorySign,
-    accent: "cobalt" as const,
-  },
-  {
-    num: "04",
-    title: "Fix",
-    desc: "Auto-routed to Municipal, PWD, NHAI, or Panchayat with SLA deadlines and automatic escalation.",
-    Symbol: RoadworkConeSign,
-    accent: "amber" as const,
-  },
-  {
-    num: "05",
-    title: "Prove",
-    desc: "Serious cases close only when citizen verification & video Proof of Safety show danger dropped.",
-    Symbol: VerifiedSafeShieldSign,
-    accent: "emerald" as const,
-  },
-];
 
 export function HomePage() {
   const { t } = useI18n();
@@ -452,7 +415,7 @@ export function HomePage() {
         </section>
       )}
 
-      {/* FIVE-STEP LOOP WITH AUTHENTIC ROAD SAFETY SYMBOLS */}
+      {/* FIVE-STEP WINDING ROAD JOURNEY WITH TEARDROP GPS PINS */}
       <section aria-labelledby="loop-heading" className="space-y-4">
         <SectionHeading
           eyebrow="END-TO-END WORKFLOW"
@@ -460,32 +423,7 @@ export function HomePage() {
           subtitle="Structured civic accountability from street-level pin to verified risk reduction"
           symbol={<RoadworkConeSign className="w-6 h-6" />}
         />
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          {LOOP_STEPS.map((step, index) => {
-            const StepSymbol = step.Symbol;
-            return (
-              <motion.div
-                key={step.num}
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.05, duration: 0.3 }}
-                whileHover={{ y: -3 }}
-              >
-                <TextureCard accent={step.accent} className="h-full" innerClassName="p-5 flex flex-col gap-3">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center justify-center h-8 px-2.5 rounded-lg bg-[#07122b] text-white font-mono text-xs font-bold shadow-sm">
-                      {step.num}
-                    </span>
-                    <StepSymbol className="w-8 h-8" />
-                  </div>
-                  <h3 className="font-display text-base font-bold text-[#07122b]">{step.title}</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">{step.desc}</p>
-                </TextureCard>
-              </motion.div>
-            );
-          })}
-        </div>
+        <SafetyRoadLoop />
       </section>
 
       {/* 3D ROTATING CITIZEN TOOLS CAROUSEL */}
