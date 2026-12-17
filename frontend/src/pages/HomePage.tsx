@@ -21,6 +21,7 @@ import { LiquidMetalButton, MetalChip } from "../components/ui/LiquidMetal";
 import { DotMatrixBanner } from "../components/ui/DotMatrix";
 import { AnimatedNumber, TextureCard } from "../components/ui/TextureCard";
 import { RollingText } from "../components/ui/DynamicIsland";
+import { CitizenToolsCarousel } from "../components/ui/CitizenToolsCarousel";
 import {
   DarkSpotLampSign,
   HelmetMandatorySign,
@@ -71,33 +72,6 @@ const LOOP_STEPS = [
     title: "Prove",
     desc: "Serious cases close only when citizen verification & video Proof of Safety show danger dropped.",
     Symbol: VerifiedSafeShieldSign,
-    accent: "emerald" as const,
-  },
-];
-
-const CITIZEN_TOOLS = [
-  {
-    to: "/ride",
-    title: "Ride Mode HUD",
-    badge: "150 m Voice Radar",
-    desc: "Live moving radar map + mandatory helmet checklist + bilingual spoken hazard alerts.",
-    Symbol: HelmetMandatorySign,
-    accent: "amber" as const,
-  },
-  {
-    to: "/schools",
-    title: "School Safety Zones",
-    badge: "200 m Perimeter",
-    desc: "Monitor hazards outside school gates and run guided safety-walk checklists with parents.",
-    Symbol: SchoolZoneSign,
-    accent: "cobalt" as const,
-  },
-  {
-    to: "/walk",
-    title: "Pedestrian Walk Check",
-    badge: "30 m Corridor Score",
-    desc: "Inspect walking paths for missing zebra crossings, blocked footpaths, and dark stretches.",
-    Symbol: ZebraCrossingSign,
     accent: "emerald" as const,
   },
 ];
@@ -514,38 +488,15 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* CITIZEN TOOLS BENTO */}
+      {/* 3D ROTATING CITIZEN TOOLS CAROUSEL */}
       <section aria-labelledby="tools-heading" className="space-y-4">
         <SectionHeading
           eyebrow="PUBLIC SAFETY SUITE"
           title="Citizen Safety Tools"
-          subtitle="Built for two-wheeler riders, school parents, and everyday pedestrians"
+          subtitle="Built for two-wheeler riders, school parents, and everyday pedestrians — click any card or use arrows to rotate"
           symbol={<ZebraCrossingSign className="w-6 h-6" />}
         />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {CITIZEN_TOOLS.map((tool) => {
-            const ToolSymbol = tool.Symbol;
-            return (
-              <Link key={tool.to} to={tool.to} className="group block">
-                <TextureCard accent={tool.accent} className="h-full">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="h-12 w-12 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
-                      <ToolSymbol className="w-8 h-8" />
-                    </div>
-                    <span className="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
-                      {tool.badge}
-                    </span>
-                  </div>
-                  <h3 className="font-display text-base font-bold text-[#07122b] mt-4 flex items-center gap-1.5 group-hover:text-[#1D4ED8] transition-colors">
-                    <span>{tool.title}</span>
-                    <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-                  </h3>
-                  <p className="text-xs text-slate-600 leading-relaxed mt-1.5">{tool.desc}</p>
-                </TextureCard>
-              </Link>
-            );
-          })}
-        </div>
+        <CitizenToolsCarousel />
       </section>
       </div>
     </div>
