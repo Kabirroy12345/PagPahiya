@@ -99,10 +99,14 @@ export function CitizenToolsCarousel() {
       onMouseLeave={() => setHovered(false)}
       className="relative space-y-5"
     >
-      {/* 3D Perspective Stage */}
+      {/* 3D Perspective Stage with soft horizontal edge fade */}
       <div
         className="relative h-[265px] sm:h-[275px] w-full overflow-hidden flex items-center justify-center"
-        style={{ perspective: "1200px" }}
+        style={{
+          perspective: "1200px",
+          maskImage: "linear-gradient(to right, transparent 0%, black 9%, black 91%, transparent 100%)",
+          WebkitMaskImage: "linear-gradient(to right, transparent 0%, black 9%, black 91%, transparent 100%)",
+        }}
       >
         {TOOLS.map((tool, idx) => {
           const offset = getOffset(idx);
@@ -111,10 +115,10 @@ export function CitizenToolsCarousel() {
           const ToolSymbol = tool.Symbol;
 
           // 3D coverflow orbital math
-          const x = offset * 305;
-          const rotateY = offset * -26;
-          const scale = isCenter ? 1 : abs === 1 ? 0.86 : 0.72;
-          const opacity = isCenter ? 1 : abs === 1 ? 0.84 : 0.25;
+          const x = offset * 335;
+          const rotateY = offset * -24;
+          const scale = isCenter ? 1 : abs === 1 ? 0.85 : 0.7;
+          const opacity = isCenter ? 1 : abs === 1 ? 0.86 : 0.2;
           const zIndex = 30 - abs * 10;
 
           return (

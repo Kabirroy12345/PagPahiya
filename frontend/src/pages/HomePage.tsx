@@ -14,7 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { api } from "../api/client";
-import { PriorityBadge, StatusBadge } from "../components/Badges";
+import { DemoBadge, PriorityBadge, StatusBadge } from "../components/Badges";
 import { ErrorState, LoadingState } from "../components/States";
 import { ShaderLinesCanvas } from "../components/ui/ShaderLinesCanvas";
 import { LiquidMetalButton, MetalChip } from "../components/ui/LiquidMetal";
@@ -171,7 +171,7 @@ export function HomePage() {
 
               <Link
                 to="/track"
-                className="min-h-[46px] inline-flex items-center justify-center px-3 py-2 rounded-xl text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-colors whitespace-nowrap"
+                className="min-h-[46px] inline-flex items-center justify-center px-4 py-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/20 text-sm font-semibold text-slate-200 hover:text-white transition-all whitespace-nowrap"
               >
                 {t("hero.ctaTrack")}
               </Link>
@@ -370,6 +370,7 @@ export function HomePage() {
             {proofShowcase.map((c) => {
               const isSafe = c.status === "verified_closed";
               const isRisky = c.status === "repaired_still_risky";
+              const cleanTitle = c.title.replace(/^Demo data\s*\([^)]*\)\s*:\s*/i, "");
               return (
                 <Link key={c.id} to={`/cases/${c.public_id}`} className="group block">
                   <TextureCard
@@ -379,11 +380,14 @@ export function HomePage() {
                     innerClassName="p-5 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="font-mono text-xs font-bold text-[#07122b]">{c.public_id}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-xs font-bold text-[#07122b]">{c.public_id}</span>
+                        {c.is_demo && <DemoBadge />}
+                      </div>
                       <StatusBadge status={c.status} />
                     </div>
                     <h3 className="text-sm font-bold text-slate-900 group-hover:text-[#1D4ED8] transition-colors leading-snug">
-                      {c.title}
+                      {cleanTitle}
                     </h3>
                     <div className="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-200/70">
                       <span>{CATEGORY_LABEL[c.category] || c.category}</span>

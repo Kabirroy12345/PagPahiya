@@ -1,9 +1,36 @@
-import { ShieldAlert, Sparkles } from "lucide-react";
+import { ShieldCheck, Sparkles, Video } from "lucide-react";
 import { TextureCard } from "../components/ui/TextureCard";
 import { LiquidGlassPanel } from "../components/ui/WatermelonControls";
-import { MetalChip } from "../components/ui/LiquidMetal";
+import {
+  HelmetMandatorySign,
+  PageHeading,
+  PagPahiyaLogo,
+  VerifiedSafeShieldSign,
+  ZebraCrossingSign,
+} from "../components/ui/RoadSafetySymbols";
 
 export function AboutPage() {
+  const pillars = [
+    {
+      title: "Two-Wheeler Rider Shield",
+      desc: "Hands-free 150 m directional voice alerts in English & हिंदी, dark-spot priority boosting after sunset, and live moving radar HUD.",
+      symbol: <HelmetMandatorySign className="w-7 h-7" />,
+      accent: "amber" as const,
+    },
+    {
+      title: "Pedestrian & School Safety",
+      desc: "200 m school-gate safety perimeters, 30 m walking corridor safety scores, and parent/teacher guided safety-walk checklists.",
+      symbol: <ZebraCrossingSign className="w-7 h-7" />,
+      accent: "cobalt" as const,
+    },
+    {
+      title: "Proof of Safety Closure Gate",
+      desc: "Serious hazards cannot close on a contractor photo alone — citizen verification and Before/After PET <= 1.5s video near-miss reduction decide closure.",
+      symbol: <VerifiedSafeShieldSign className="w-7 h-7" />,
+      accent: "emerald" as const,
+    },
+  ];
+
   const planned = [
     {
       title: "Citizen Rewards & Recognition",
@@ -24,29 +51,44 @@ export function AboutPage() {
   ];
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      <LiquidGlassPanel className="space-y-3">
-        <MetalChip variant="cobalt">
-          <ShieldAlert className="w-3.5 h-3.5 text-sky-300" />
-          <span>Road Safety Innovation Challenge 2027</span>
-        </MetalChip>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#07122b] tracking-tight">
-          About PagPahiya
-        </h1>
-        <p className="text-sm text-slate-700 leading-relaxed">
-          PagPahiya (<em>pag</em> = foot, <em>pahiya</em> = wheel) is built by team{" "}
-          <strong>Safety-Wizards</strong> under the theme{" "}
-          <strong>Protecting Two-Wheeler Riders and Pedestrians</strong>.
-        </p>
-        <p className="text-xs text-slate-500">
-          Phone testing note: browser GPS geolocation and Screen Wake Lock require HTTPS or{" "}
-          <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">localhost</code>.
-        </p>
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <LiquidGlassPanel className="space-y-4">
+        <PageHeading
+          eyebrow="ROAD SAFETY INNOVATION CHALLENGE 2027"
+          title="About PagPahiya"
+          subtitle="PagPahiya (pag = foot, pahiya = wheel) is built by team Safety-Wizards to protect India's two-wheeler riders and pedestrians through measurable Proof of Safety."
+          symbol={<PagPahiyaLogo className="w-9 h-9" />}
+        />
+        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70 text-xs text-slate-600">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 font-bold text-emerald-800">
+            <ShieldCheck className="w-3.5 h-3.5" /> Zero Blind Closures
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-3 py-1 font-bold text-[#1D4ED8]">
+            <Video className="w-3.5 h-3.5" /> Privacy-First Auto-Blur
+          </span>
+          <span>
+            Phone testing note: GPS geolocation &amp; Wake Lock require HTTPS or{" "}
+            <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">localhost</code>.
+          </span>
+        </div>
       </LiquidGlassPanel>
+
+      {/* Core Architecture Pillars */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {pillars.map((p) => (
+          <TextureCard key={p.title} accent={p.accent} innerClassName="p-5 space-y-3">
+            <div className="h-11 w-11 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-center shadow-sm">
+              {p.symbol}
+            </div>
+            <h2 className="font-display text-base font-extrabold text-[#07122b]">{p.title}</h2>
+            <p className="text-xs text-slate-600 leading-relaxed">{p.desc}</p>
+          </TextureCard>
+        ))}
+      </div>
 
       <TextureCard spotlight={false} innerClassName="p-6 space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <h2 className="text-lg font-extrabold text-[#07122b] flex items-center gap-2">
+          <h2 className="font-display text-lg font-extrabold text-[#07122b] flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[#1D4ED8]" />
             <span>Planned Roadmap</span>
           </h2>

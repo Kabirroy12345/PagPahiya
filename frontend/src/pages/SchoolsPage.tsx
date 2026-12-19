@@ -84,7 +84,7 @@ export function SchoolsPage() {
                       <div>
                         <span className="font-mono font-bold text-[#07122b] mr-1.5">{c.public_id}</span>
                         <span className="font-medium text-slate-800">{c.title}</span>
-                        <span className="text-slate-500 ml-1.5">({c.distance_m} m)</span>
+                        <span className="text-slate-500 ml-1.5 whitespace-nowrap">({c.distance_m} m)</span>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <PriorityBadge band={c.priority_band} />

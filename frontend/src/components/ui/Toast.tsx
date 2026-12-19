@@ -37,7 +37,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] print:hidden"
+        className="pointer-events-none fixed bottom-24 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)] print:hidden"
       >
         <AnimatePresence>
           {items.map((item) => (
@@ -47,12 +47,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={{ opacity: 0, x: 24, scale: 0.95 }}
               transition={{ duration: 0.18 }}
-              className={`pointer-events-auto flex items-start gap-2.5 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium shadow-xl backdrop-blur-xl ${
+              className={`pointer-events-auto flex items-start gap-2.5 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium shadow-2xl ${
                 item.kind === "success"
-                  ? "bg-emerald-950/92 border-emerald-500/40 text-emerald-100"
+                  ? "bg-[#06241b] border-emerald-400/60 text-emerald-50"
                   : item.kind === "error"
-                    ? "bg-red-950/92 border-red-500/40 text-red-100"
-                    : "bg-[#07122b]/92 border-slate-700/80 text-slate-100"
+                    ? "bg-[#2c0b10] border-red-400/60 text-red-50"
+                    : "bg-[#07122b] border-slate-600 text-slate-50"
               }`}
             >
               {item.kind === "success" ? (

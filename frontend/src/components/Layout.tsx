@@ -271,8 +271,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <div className="h-[4px] w-full bg-gradient-to-r from-amber-500/75 via-yellow-400/95 to-amber-500/75 shadow-[0_0_10px_rgba(250,204,21,0.35)]" />
         </div>
 
-        {/* Footer Info Row */}
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+        {/* Footer Info Row — right padding clears the floating Robot FAB */}
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pr-20 sm:pr-24 pt-5 pb-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 flex-wrap">
             <PagPahiyaLogo className="w-7 h-7 shrink-0" />
             <span className="font-cursive font-bold text-amber-300 text-xl leading-none">

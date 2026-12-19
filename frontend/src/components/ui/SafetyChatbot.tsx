@@ -109,7 +109,29 @@ export function SafetyChatbot() {
 
   useEffect(() => {
     setSuggestions(INITIAL_PROMPTS[lang]);
+    setMessages((prev) =>
+      prev.length === 1 && prev[0].id === 1
+        ? [
+            {
+              ...prev[0],
+              text:
+                lang === "hi"
+                  ? "नमस्ते! मैं पगपहिया मित्र हूँ—लाइव वार्ड डेटा से जुड़ा आपका सड़क सुरक्षा सहायक। किसी भी खतरे, स्कूल ज़ोन, डार्क स्पॉट या PP-CASE आईडी के बारे में पूछें।"
+                  : "Hi! I'm PagPahiya Mitra, your live road-safety assistant connected directly to the ward database. Ask about high-priority hazards, school zones, dark spots, scorecards, or any PP-CASE ID.",
+            },
+          ]
+        : prev
+    );
   }, [lang]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
 
   useEffect(() => {
     if (scrollRef.current) {
